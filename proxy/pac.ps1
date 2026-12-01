@@ -23,18 +23,24 @@ function Get-Pac {
     }
 
     $claude = @('claude.ai','claude.com','anthropic.com','claudeusercontent.com')
+    # Codex / ChatGPT: включается галочкой в настройках
+    $codex = @('openai.com','chatgpt.com','oaistatic.com','oaiusercontent.com','chatgpt.livekit.cloud')
     $mode = 'zapret'
     $sites = @()
+    $useCodex = $false
     if ($cfg) {
         if ($cfg.mode) { $mode = $cfg.mode }
         if ($cfg.sites) { $sites = @($cfg.sites) }
+        if ($cfg.PSObject.Properties['codex']) { $useCodex = [bool]$cfg.codex }
     }
 
-    $cond = Get-Condition ($claude + $sites)
+    $baseList = @($claude)
+    if ($useCodex) { $baseList += $codex }
+    $cond = Get-Condition ($baseList + $sites)
 
     if ($mode -eq 'vpn-all') {
         $media = @('youtube.com','googlevideo.com','ytimg.com','ggpht.com','youtu.be','youtube-nocookie.com','discord.com','discord.gg','discordapp.com','discordapp.net','discord.media')
-        $cond = Get-Condition ($claude + $sites + $media)
+        $cond = Get-Condition ($baseList + $sites + $media)
     }
 
     return "function FindProxyForURL(url,host){ if($cond){ return `"PROXY 127.0.0.1:10809; SOCKS5 127.0.0.1:10808; DIRECT`"; } return `"DIRECT`"; }"

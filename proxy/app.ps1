@@ -265,7 +265,16 @@ $chkUpdateOnStart.Size = New-Object System.Drawing.Size(400, 24)
 $chkUpdateOnStart.ForeColor = [System.Drawing.Color]::White
 $pageSet.Controls.Add($chkUpdateOnStart)
 
-$btnSaveSettings = New-Button $pageSet 'Сохранить настройки' 12 150 200
+$chkCodex = New-Object System.Windows.Forms.CheckBox
+$chkCodex.Text = 'Codex / ChatGPT через VPN (openai.com, chatgpt.com)'
+$chkCodex.Location = New-Object System.Drawing.Point(12, 140)
+$chkCodex.Size = New-Object System.Drawing.Size(520, 24)
+$chkCodex.ForeColor = [System.Drawing.Color]::White
+$pageSet.Controls.Add($chkCodex)
+
+$lblCodexHint = New-Label $pageSet 'Для Codex CLI пропишет HTTP(S)_PROXY в переменные пользователя. Перезапусти терминал после включения.' 12 166 556 8 ([System.Drawing.Color]::FromArgb(150, 160, 180)) 44
+
+$btnSaveSettings = New-Button $pageSet 'Сохранить настройки' 12 218 200
 
 $lblPaths = New-Label $pageSet '' 12 200 560 8 ([System.Drawing.Color]::FromArgb(150, 160, 180)) 300
 $lblPaths.AutoSize = $false
@@ -736,6 +745,22 @@ function Get-StartupPath { Join-Path ([Environment]::GetFolderPath('Startup')) '
 # Автозапуск через папку Startup: приложение стартует БЕЗ прав админа,
 # чтобы могло показать UAC-запрос для zapret (UAC-токен — единственный,
 # с которым WinDivert реально открывает фильтр).
+function Set-UserProxyEnv([bool]$on) {
+    $proxy = 'http://127.0.0.1:10809'
+    $noProxy = 'localhost,127.0.0.1,::1'
+    if ($on) {
+        [Environment]::SetEnvironmentVariable('HTTP_PROXY', $proxy, 'User')
+        [Environment]::SetEnvironmentVariable('HTTPS_PROXY', $proxy, 'User')
+        [Environment]::SetEnvironmentVariable('NO_PROXY', $noProxy, 'User')
+    }
+    else {
+        foreach ($n in @('HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY')) {
+            $cur = [Environment]::GetEnvironmentVariable($n, 'User')
+            if ($cur -eq $proxy -or $cur -eq $noProxy) { [Environment]::SetEnvironmentVariable($n, $null, 'User') }
+        }
+    }
+}
+
 function Set-Autostart([bool]$on) {
     $p = Get-StartupPath
     if ($on) {
@@ -752,9 +777,14 @@ $btnSaveSettings.Add_Click({
     $cfg = Get-Config
     $cfg | Add-Member -NotePropertyName autoZapret -NotePropertyValue ([bool]$chkZapretAuto.Checked) -Force
     $cfg | Add-Member -NotePropertyName checkUpdates -NotePropertyValue ([bool]$chkUpdateOnStart.Checked) -Force
+    $cfg | Add-Member -NotePropertyName codex -NotePropertyValue ([bool]$chkCodex.Checked) -Force
     Save-Config $cfg
     Set-Autostart ([bool]$chkAutostart.Checked)
-    $txtSettingsInfo.Text = "Сохранено. Автозапуск: " + $(if ($chkAutostart.Checked) { 'включён' } else { 'выключен' })
+    Set-UserProxyEnv ([bool]$chkCodex.Checked)
+    Ensure-PacServer
+    Set-SystemPac
+    $extra = if ($chkCodex.Checked) { " Codex/ChatGPT: включён (перезапусти терминал)." } else { "" }
+    $txtSettingsInfo.Text = "Сохранено. Автозапуск: " + $(if ($chkAutostart.Checked) { "включён" } else { "выключен" }) + $extra
 })
 
 # ---------- kill-switch ----------
@@ -1074,6 +1104,7 @@ $form.Add_Shown({
     $chkAutostart.Checked = (Test-Path (Get-StartupPath))
     $chkZapretAuto.Checked = if ($null -ne $conf.autoZapret) { [bool]$conf.autoZapret } else { $false }
     $chkUpdateOnStart.Checked = if ($null -ne $conf.checkUpdates) { [bool]$conf.checkUpdates } else { $false }
+    $chkCodex.Checked = if ($null -ne $conf.codex) { [bool]$conf.codex } else { $false }
     $txtSettingsInfo.Text = ("Папка приложения: " + $appDir + "`r`n" + "zapret: " + (Get-ZapretVersion) + "`r`n" + "Пресетов: " + (Get-ZapretPresets).Count)
 
     Write-Log 'app started'
