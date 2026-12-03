@@ -1,36 +1,40 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="ClaudeSplit.MainWindow" Title="Claude Split" Width="930" Height="660"
-        MinWidth="740" MinHeight="510" Background="#11171C" WindowStartupLocation="CenterScreen">
+        xmlns:ui="using:ClaudeSplit" x:Class="ClaudeSplit.MainWindow" Title="Claude Split" Width="980" Height="710"
+        MinWidth="780" MinHeight="510" Background="#080D14" WindowStartupLocation="CenterScreen">
   <Window.Styles>
     <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style Selector="TextBlock.detail"><Setter Property="Foreground" Value="#ADC1C3"/><Setter Property="FontSize" Value="13"/></Style>
     <Style Selector="Button"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,9"/></Style>
-    <Style Selector="Button.primary"><Setter Property="Background" Value="#91ECD5"/><Setter Property="Foreground" Value="#112A25"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="#66F3D6"/><Setter Property="Foreground" Value="#112A25"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="TextBox"><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="12,9"/></Style>
+    <Style Selector="TabItem"><Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="14,10"/><Setter Property="Foreground" Value="#A6BBCA"/></Style>
+    <Style Selector="TabItem:selected"><Setter Property="Foreground" Value="#76F5DC"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBox"><Setter Property="FontFamily" Value="Consolas"/><Setter Property="Background" Value="#0A121C"/><Setter Property="BorderBrush" Value="#30414F"/></Style>
+    <Style Selector="ListBox"><Setter Property="Background" Value="#0C141D"/></Style>
   </Window.Styles>
   <Grid Margin="24,18" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
     <StackPanel Orientation="Horizontal" Spacing="10">
       <Image Source="/icon.png" Width="34" Height="34"/>
-      <TextBlock Text="Claude Split" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <TextBlock Text="claude / split" FontFamily="Consolas" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center"/>
     </StackPanel>
-    <Border Grid.Row="1" Padding="18" CornerRadius="14" BorderBrush="#304F4C" BorderThickness="1">
+    <Border Grid.Row="1" Padding="16,10" CornerRadius="9" BoxShadow="0 6 16 0 #60000000" BorderBrush="#2E5860" BorderThickness="1">
       <Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#15342F" Offset="0"/><GradientStop Color="#1D292F" Offset="1"/>
+        <GradientStop Color="#102D34" Offset="0"/><GradientStop Color="#121B2B" Offset="1"/>
       </LinearGradientBrush></Border.Background>
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <StackPanel Spacing="5">
+      <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="15"><ui:RouteMap Name="Map" Height="98" ToolTip.Tip="Схема маршрутизации выбранных приложений"/>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
           <TextBlock Name="ConnectionTitle" FontSize="21" FontWeight="SemiBold"/>
           <TextBlock Name="State" Classes="detail"/>
-          <TextBlock Name="Endpoint" Classes="detail"/>
+          <TextBlock FontFamily="Consolas" Name="Endpoint" Classes="detail"/>
         </StackPanel>
-        <Button Name="InstallButton" Classes="primary" Grid.Column="1" Content="Установить службу" IsVisible="False" VerticalAlignment="Center" Click="InstallClick"/>
-        <Button Name="Toggle" Grid.Column="1" Classes="primary" VerticalAlignment="Center" Click="ToggleClick"/>
+        <Button Name="InstallButton" Classes="primary" Grid.Column="2" Content="Установить службу" IsVisible="False" VerticalAlignment="Center" Click="InstallClick"/>
+        <Button Name="Toggle" Grid.Column="2" Classes="primary" VerticalAlignment="Center" Click="ToggleClick"/>
       </Grid>
     </Border>
-    <TabControl Grid.Row="2" TabStripPlacement="Left" Background="#182127">
+    <TabControl Grid.Row="2" TabStripPlacement="Left" Background="#101923">
       <TabItem Header="Приложения"><Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Margin="20,14,16,12">
         <TextBlock Text="Приложения через VPN" FontSize="19" FontWeight="SemiBold"/>
-        <Border Grid.Row="1" Background="#20302F" CornerRadius="8" Padding="12,8">
+        <Border Grid.Row="1" Background="#192B34" CornerRadius="8" Padding="12,8">
           <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Claude Desktop"/><TextBlock Grid.Column="1" Classes="detail" Text="Встроенное правило"/></Grid>
         </Border>
         <ListBox Grid.Row="2" Name="AppsList" SelectionChanged="AppSelectionChanged">

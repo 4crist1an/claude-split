@@ -60,7 +60,7 @@ public partial class MainWindow : Window
         finally { InstallButton.IsEnabled = true; Refresh(); }
     }
 
-    private void Refresh() {
+    private void Refresh() { Map.SetRoute(null);
         if (OperatingSystem.IsWindows()) {
             Startup.IsEnabled = Installer.Registered || Installer.Packaged;
             bool running = false;
@@ -88,6 +88,7 @@ public partial class MainWindow : Window
                 ConnectionTitle.Text = "Применение правил";
                 State.Text = "Служба загружает сохранённый профиль";
             } else {
+                Map.SetRoute(saved.Enabled);
                 ConnectionTitle.Text = saved.Enabled ? "Маршрутизация через VPN" : "VPN выключен";
                 State.Text = status.Message;
             }
