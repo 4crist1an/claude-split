@@ -1,0 +1,69 @@
+using System.Globalization;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace ClaudeSplit;
+
+public sealed record Profile(bool Enabled, string Server, string[] Apps, string[] Domains)
+{
+    public static Profile Initial => new(false, "socks5://127.0.0.1:10808", [],
+        ["claude.ai", "anthropic.com"]);
+    public static string UserFile => Path.Combine(OperatingSystem.IsMacOS() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeSplitDesktop", "profile.json");
+    public static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Revision => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this)));
+    public static Profile Read(string path)
+    {
+        using var f = File.OpenRead(path);
+        if (f.Length > 65536) throw new FormatException("Слишком большой профиль.");
+        return (JsonSerializer.Deserialize<Profile>(f) ?? throw new FormatException("Пустой профиль.")).Validate();
+    }
+
+    public Profile Validate()
+    {
+        if (Apps is null || Domains is null || Apps.Length > 256 || Domains.Length > 512)
+            throw new FormatException("Допускается до 256 приложений и 512 доменов.");
+        if (string.IsNullOrWhiteSpace(Server) || Server.Length > 4096) throw new FormatException("Укажите сервер.");
+        _ = Routing.Upstream(Server);
+        foreach (var path in Apps)
+            if (string.IsNullOrEmpty(path) || path.Length > 1024 || !Path.IsPathFullyQualified(path) ||
+                !(OperatingSystem.IsWindows() ? path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) :
+                path.EndsWith(".app", StringComparison.OrdinalIgnoreCase)))
+                throw new FormatException("Выберите полный путь к .exe или пакету .app.");
+        var result = this with {
+            Domains = Domains.Select(Domain).Distinct().ToArray(),
+            Apps = Apps.Select(Path.GetFullPath).Distinct(OperatingSystem.IsWindows() ?
+                StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToArray()
+        };
+        if (JsonSerializer.SerializeToUtf8Bytes(result, Json).Length > 65536)
+            throw new FormatException("Слишком большой профиль.");
+        return result;
+    }
+
+    public static string Domain(string value)
+    {
+        var name = (value ?? "").Trim().TrimEnd('.');
+        if (name.StartsWith("*.")) name = name[2..];
+        name = new IdnMapping().GetAscii(name).ToLowerInvariant();
+        if (name.Length > 253 || IPAddress.TryParse(name, out _) ||
+            !Regex.IsMatch(name, @"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"))
+            throw new FormatException("Введите домен без протокола, порта и пути.");
+        return name;
+    }
+
+    public static void Write(string path, string contents, bool privateFile = false)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var tmp = path + "." + Guid.NewGuid().ToString("N");
+        try {
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows() && privateFile)
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var stream = new FileStream(tmp, options)) stream.Write(Encoding.UTF8.GetBytes(contents));
+            File.Move(tmp, path, true);
+        } finally { File.Delete(tmp); }
+    }
+}

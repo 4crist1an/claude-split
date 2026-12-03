@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ClaudeSplit.MainWindow" Title="Claude Split" Width="720" Height="620"
+        MinWidth="490" MinHeight="475" Background="#121820" WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="Button"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,8"/></Style>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="#80E8CA"/><Setter Property="Foreground" Value="#102923"/></Style>
+  </Window.Styles>
+  <Grid Margin="26" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="16">
+    <TextBlock Text="Claude Split" FontSize="29" FontWeight="SemiBold"/>
+    <Border Grid.Row="1" Padding="16" CornerRadius="12" Background="#202E39">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+        <StackPanel Spacing="4"><TextBlock Text="Раздельный туннель" FontSize="19" FontWeight="SemiBold"/>
+          <TextBlock Name="State" Foreground="#B7D1DC" Text="Проверка службы…"/></StackPanel>
+        <Button Name="Toggle" Grid.Column="1" Classes="primary" VerticalAlignment="Center" Click="ToggleClick"/>
+      </Grid>
+    </Border>
+    <TabControl Grid.Row="2">
+      <TabItem Header="Приложения"><Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,14,0,0">
+        <TextBlock Text="Claude Desktop включён в правила по умолчанию. Добавьте другие приложения, которым нужен VPN."/>
+        <ListBox Grid.Row="1" Name="AppsList"/>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+          <Button Content="Выбрать приложение…" Click="PickApp"/>
+          <Button Content="Убрать" Click="RemoveApp"/>
+        </StackPanel>
+      </Grid></TabItem>
+      <TabItem Header="Домены"><Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="0,14,0,0">
+        <TextBlock Text="По одному домену на строку. Правило распространяется на поддомены во всех приложениях."/>
+        <TextBox Grid.Row="1" Name="DomainBox" AcceptsReturn="True" TextWrapping="Wrap" Watermark="example.com"/>
+      </Grid></TabItem>
+      <TabItem Header="Сервер"><StackPanel Margin="0,14,0,0" Spacing="10">
+        <TextBlock Text="Адрес сервера" FontWeight="SemiBold"/>
+        <TextBox Name="ServerBox" PasswordChar="●" Watermark="socks5://127.0.0.1:10808"/>
+        <TextBlock Text="Вставьте ссылку VLESS TCP / Reality или SOCKS5. Для работающего Xray можно оставить локальный SOCKS5 на порту 10808."/>
+        <TextBlock Text="Блокировка при выключенном VPN действует, пока запущена системная служба." Foreground="#E7C688"/>
+      </StackPanel></TabItem>
+    </TabControl>
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <TextBlock Name="Feedback" VerticalAlignment="Center" Foreground="#E7C688"/>
+      <Button Grid.Column="1" Content="Сохранить правила" Click="SaveClick"/>
+    </Grid>
+  </Grid>
+</Window>

@@ -31,3 +31,9 @@ proxy/shot-*.png
 .DS_Store
 Thumbs.db
 proxy/test-socks.json
+
+# Desktop build and local test outputs
+**/obj/
+desktop/bin/
+artifacts/
+.dotnet/
