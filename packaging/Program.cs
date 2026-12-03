@@ -23,7 +23,7 @@ var output = Directory.CreateDirectory(Path.Combine(artifacts,"packages")).FullN
 var stage = Directory.CreateDirectory(Path.Combine(artifacts,"stage-" + Guid.NewGuid().ToString("N"))).FullName;
 var archiveName = $"sing-box-1.12.12-{platform}" + (windows ? ".zip" : ".tar.gz");
 var cache = Path.Combine(artifacts,archiveName);
-var bundle = Path.Combine(stage,"Claude Split.app","Contents");
+var bundle = Path.Combine(stage,"Tessera.app","Contents");
 var tempArchive = Path.Combine(output, Guid.NewGuid().ToString("N"));
 try {
     if (!File.Exists(cache)) {
@@ -80,12 +80,12 @@ try {
             var name = Path.GetRelativePath(stage,path).Replace('\\','/');
             using var data = File.OpenRead(path);
             var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
-            if (name.EndsWith("/ClaudeSplit") || name.EndsWith("/sing-box"))
+            if (name.EndsWith("/Tessera") || name.EndsWith("/sing-box"))
                 mode |= UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
             tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile,name) { Mode = mode, DataStream = data });
         }
     }
-    var final = Path.Combine(output,$"ClaudeSplit-{rid}" + (windows ? ".zip" : ".tar.gz"));
+    var final = Path.Combine(output,$"Tessera-{rid}" + (windows ? ".zip" : ".tar.gz"));
     File.Move(tempArchive,final,true);
     Console.WriteLine(final);
 } finally {

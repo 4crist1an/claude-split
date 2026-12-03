@@ -10,16 +10,12 @@ namespace ClaudeSplit;
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsGuard
 {
-    const string Prefix = "ClaudeSplit Desktop / ";
+    const string Prefix = "TesseraGuard / ";
     private DateTime nextScan;
     private string? lastRevision;
     public void Sync(Profile profile, string profileFile)
     {
         if (nextScan > DateTime.UtcNow && lastRevision == profile.Revision) return;
-        var interfaces = NetworkInterface.GetAllNetworkInterfaces()
-            .Where(n => n.NetworkInterfaceType != NetworkInterfaceType.Loopback && n.Name != "ClaudeSplitTun")
-            .Select(n => n.Name).OrderBy(s => s).ToArray();
-        if (interfaces.Length == 0) throw new IOException("Нет сетевых интерфейсов.");
         var apps = new HashSet<string>(profile.Apps.Where(path => {
             var name = Path.GetFileName(path);
             if (name.StartsWith("claude",StringComparison.OrdinalIgnoreCase)) return profile.ProtectClaude;
@@ -51,11 +47,11 @@ internal sealed class WindowsGuard
         var existing = new HashSet<string>();
         foreach (dynamic item in rules) {
             string name = item.Name;
-            if (name.StartsWith(Prefix, StringComparison.Ordinal)) existing.Add(name);
+            if (name.StartsWith(Prefix, StringComparison.Ordinal) || name.StartsWith("ClaudeSplit Desktop / ",StringComparison.Ordinal)) existing.Add(name);
         }
         foreach (var path in apps) {
             var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-                path + "\n" + string.Join("\n", interfaces))));
+                path.ToUpperInvariant())));
             var name = Prefix + id;
             if (existing.Remove(name)) continue;
             dynamic rule = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule", true)!)!;
@@ -64,12 +60,12 @@ internal sealed class WindowsGuard
             rule.Direction = 2; // NET_FW_RULE_DIR_OUT
             rule.Action = 0; // NET_FW_ACTION_BLOCK
             rule.Profiles = int.MaxValue;
-            rule.Interfaces = interfaces.Cast<object>().ToArray();
+
             rule.Enabled = true;
             rules.Add(rule);
         }
         foreach (var obsolete in existing) rules.Remove(obsolete);
         lastRevision = profile.Revision;
-        nextScan = DateTime.UtcNow.AddSeconds(15);
+        nextScan = DateTime.UtcNow.AddMinutes(2);
     }
 }

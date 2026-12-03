@@ -32,7 +32,7 @@ internal static class RoutingTest
     }
     public static async Task Run(string desktop,string engine) {
         using var upstream = Listen();
-        using var direct = Listen();
+
         var dir = Directory.CreateTempSubdirectory();
         try {
             var app = OperatingSystem.IsWindows() ? @"C:\Example\App With Spaces.exe" : "/Applications/App With Spaces.app";
@@ -44,12 +44,14 @@ internal static class RoutingTest
                 await Check(desktop,"--check-profile",source,config);
                 await Check(engine,"check","-c",config);
                 var json = JsonNode.Parse(File.ReadAllText(config))!.AsObject();
-                var rules = json["route"]!["rules"]!.AsArray();
-                var pattern = rules.First(r => r?["process_path_regex"] != null)!["process_path_regex"]![0]!.GetValue<string>();
-                if (!Regex.IsMatch(OperatingSystem.IsWindows() ? app : app + "/Contents/MacOS/App",pattern) ||
-                    Regex.IsMatch(app + ".old",pattern)) throw new IOException("Правило приложения.");
-                var domains = rules.First(r => r?["domain_suffix"] != null)!["domain_suffix"]!.AsArray();
-                if (domains.Count != 2 || !domains.Any(d => (string?)d == "xn--e1afmkfd.xn--p1ai")) throw new IOException("Правило IDN.");
+                var pacPath=Path.Combine(dir.FullName,"proxy.pac");
+                await Check(desktop,"--check-pac",source,pacPath);
+                var pac=File.ReadAllText(pacPath);
+                if(!pac.Contains("xn--e1afmkfd.xn--p1ai")||!pac.Contains("selected.test")||
+                    !pac.Contains("dnsDomainIs")||!pac.Contains("return \"DIRECT\"")||pac.Contains("; DIRECT"))
+                    throw new IOException("PAC не прошёл проверку.");
+                if((string?)json["inbounds"]![0]!["type"]!="mixed"||(string?)json["route"]!["final"]!="vpn")
+                    throw new IOException("Ожидался mixed с выходом через VPN.");
                 int port;
                 using (var reserved = Listen()) port = Port(reserved);
                 json["inbounds"] = new JsonArray(new JsonObject { ["type"]="mixed",["listen"]="127.0.0.1",["listen_port"]=port });
@@ -64,25 +66,14 @@ internal static class RoutingTest
                         try { await probe.ConnectAsync(IPAddress.Loopback,port,timeout.Token); break; }
                         catch (SocketException) { await Task.Delay(50,timeout.Token); }
                     }
-                    using (var request = await Request(port,"127.0.0.1:" + Port(direct)))
-                    using (var accepted = await direct.AcceptTcpClientAsync(timeout.Token)) { }
                     using var selected = await Request(port,"sub.selected.test");
-                    if (enabled) {
-                        using var connection = await upstream.AcceptTcpClientAsync(timeout.Token);
-                        var first = new byte[1];
-                        await connection.GetStream().ReadExactlyAsync(first,timeout.Token);
-                        if (first[0] != 5) throw new IOException("Нет SOCKS5.");
-                    } else {
-                        using var reader = new StreamReader(selected.GetStream());
-                        string response = "";
-                        try { response = await reader.ReadToEndAsync(timeout.Token); }
-                        catch (IOException ex) when (ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset }) { }
-                        if (Regex.IsMatch(response,@"^HTTP/\S+ 2") || upstream.Pending() || direct.Pending())
-                            throw new IOException("Заблокированный запрос вышел в сеть.");
-                    }
+                    using var connection = await upstream.AcceptTcpClientAsync(timeout.Token);
+                    var first = new byte[1];
+                    await connection.GetStream().ReadExactlyAsync(first,timeout.Token);
+                    if (first[0] != 5) throw new IOException("Нет SOCKS5.");
                 } finally { if (!child.HasExited) { child.Kill(); await child.WaitForExitAsync(); } }
             }
-            Console.WriteLine("PASS: config, app path, IDN, suffix, SOCKS5, direct, reject.");
+            Console.WriteLine("PASS: mixed configuration, PAC direct and proxy, IDN, fail-closed PAC, SOCKS5 handshake.");
         } finally { dir.Delete(true); }
     }
 }

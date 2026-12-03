@@ -2,14 +2,16 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>ClaudeSplit</AssemblyName>
+    <AssemblyName>Tessera</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../packaging/service.plist" LogicalName="service.plist" />
     <EmbeddedResource Include="../packaging/tray.plist" LogicalName="tray.plist" />
-    <AvaloniaResource Include="icon.png" />
+    <AvaloniaResource Include="Assets/*" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.9" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.9" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />

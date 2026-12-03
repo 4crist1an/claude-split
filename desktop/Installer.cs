@@ -43,11 +43,11 @@ internal static class Installer
     [SupportedOSPlatform("windows")]
     static void RegisterWindowsUser()
     {
-        var installed = Path.Combine(Engine.Root, "app", "ClaudeSplit.exe");
+        var installed = Path.Combine(Engine.Root, "app", "Tessera.exe");
         using var startup = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-        startup.SetValue("ClaudeSplit", $"\"{installed}\" --tray");
+        startup.SetValue("Tessera", $"\"{installed}\" --tray");
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
-        dynamic shortcut = shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Claude Split.lnk"));
+        dynamic shortcut = shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Tessera.lnk"));
         shortcut.TargetPath = installed;
         shortcut.Save();
     }
@@ -86,12 +86,12 @@ internal static class Installer
             Directory.CreateDirectory(Path.Combine(stage, "private"));
             if (OperatingSystem.IsWindows()) {
                 Directory.CreateDirectory(Path.Combine(stage, "app"));
-                File.Copy(Exe, Path.Combine(stage, "app", "ClaudeSplit.exe"));
+                File.Copy(Exe, Path.Combine(stage, "app", "Tessera.exe")); File.Copy(SourceEngine,Path.Combine(stage,"app","sing-box.exe"));
                 await Run(Path.Combine(Environment.SystemDirectory, "icacls.exe"), Path.Combine(stage,"private"),
                     "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F");
             } else if (OperatingSystem.IsMacOS()) {
                 File.SetUnixFileMode(Path.Combine(stage,"private"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-                var installedBundle = Path.Combine(stage, "Claude Split.app");
+                var installedBundle = Path.Combine(stage, "Tessera.app");
                 await Run("/usr/bin/ditto", Bundle, installedBundle);
                 await Run("/usr/sbin/chown", "-Rh", "root:wheel", installedBundle);
                 await Run("/bin/chmod", "-R", "go-w", installedBundle);
@@ -102,10 +102,10 @@ internal static class Installer
             moved = true;
             if (OperatingSystem.IsWindows()) {
                 var sc = Path.Combine(Environment.SystemDirectory, "sc.exe");
-                await Run(sc, "create", "ClaudeSplit", "binPath=", $"\"{Path.Combine(root,"app","ClaudeSplit.exe")}\" --service",
-                    "start=", "auto", "DisplayName=", "Claude Split routing");
+                await Run(sc, "create", "TesseraRouting", "binPath=", $"\"{Path.Combine(root,"app","Tessera.exe")}\" --service",
+                    "start=", "auto", "DisplayName=", "Tessera routing");
                 registered = true;
-                await Run(sc, "start", "ClaudeSplit");
+                await Run(sc, "start", "TesseraRouting");
             } else {
                 WriteResource("service.plist", daemon, false);
                 plistCreated = true;
@@ -113,7 +113,7 @@ internal static class Installer
                 registered = true;
             }
         } catch {
-            if (registered && OperatingSystem.IsWindows()) await Run(Path.Combine(Environment.SystemDirectory,"sc.exe"), "delete", "ClaudeSplit");
+            if (registered && OperatingSystem.IsWindows()) await Run(Path.Combine(Environment.SystemDirectory,"sc.exe"), "delete", "TesseraRouting");
             if (plistCreated && !registered) File.Delete(daemon);
             Directory.Delete(moved ? root : stage, true);
             throw;

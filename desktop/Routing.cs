@@ -10,13 +10,13 @@ internal static class Routing
     {
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Host.Length == 0 ||
             uri.Port is < 1 or > 65535 || uri.AbsolutePath is not ("" or "/"))
-            throw new FormatException("Нужна ссылка SOCKS5 или VLESS с портом.");
+            throw new FormatException("Нужна ссылка SOCKS5, HTTP или VLESS с портом.");
         var upstream = new Dictionary<string, object> {
             ["tag"] = "vpn", ["server"] = uri.IdnHost.Trim('[', ']'), ["server_port"] = uri.Port
         };
-        if (uri.Scheme == "socks5") {
-            upstream["type"] = "socks";
-            upstream["version"] = "5";
+        if (uri.Scheme is "socks5" or "http") {
+            upstream["type"] = uri.Scheme == "http" ? "http" : "socks";
+            if (uri.Scheme == "socks5") upstream["version"] = "5";
             if (uri.UserInfo.Length > 0) {
                 var auth = uri.UserInfo.Split(':', 2);
                 upstream["username"] = Uri.UnescapeDataString(auth[0]);
@@ -24,12 +24,17 @@ internal static class Routing
             }
         } else if (uri.Scheme == "vless" && Guid.TryParse(uri.UserInfo, out var uuid)) {
             var q = System.Web.HttpUtility.ParseQueryString(uri.Query);
-            if (q["type"] is not (null or "" or "tcp" or "raw") ||
+            if (q["type"] is not (null or "" or "tcp" or "raw" or "ws") || q["headerType"] == "http" ||
                 q["security"] is not (null or "" or "none" or "reality" or "tls") ||
                 q["encryption"] is not (null or "" or "none"))
-                throw new FormatException("Поддерживаются VLESS TCP, TLS и Reality.");
+                throw new FormatException("Поддерживаются VLESS TCP, WS, TLS и Reality.");
             upstream["type"] = "vless";
             upstream["uuid"] = uuid;
+            if (q["type"] == "ws") {
+                var transport = new Dictionary<string,object> { ["type"]="ws", ["path"]=q["path"] ?? "/" };
+                if (!string.IsNullOrEmpty(q["host"])) transport["headers"] = new Dictionary<string,string> { ["Host"]=q["host"]! };
+                upstream["transport"] = transport;
+            }
             if (!string.IsNullOrEmpty(q["flow"])) upstream["flow"] = q["flow"]!;
             if (q["security"] is "reality" or "tls") {
                 var tls = new Dictionary<string, object> { ["enabled"] = true, ["server_name"] = q["sni"] ?? uri.Host };
@@ -40,46 +45,19 @@ internal static class Routing
                 }
                 upstream["tls"] = tls;
             }
-        } else throw new FormatException("Поддерживаются SOCKS5 и VLESS TCP.");
+        } else throw new FormatException("Поддерживаются SOCKS5, HTTP и VLESS.");
         return upstream;
     }
 
-    public static string Config(Profile profile, string secret)
+    public static string Config(Profile profile,string secret,int port=10809,bool controller=true)
     {
-        var rules = new List<object> {
-            new { process_name = OperatingSystem.IsWindows() ? "xray.exe" : "xray", outbound = "direct" },
-            new { action = "sniff" }, new { protocol = "dns", action = "hijack-dns" }
-        };
-        void Add(string key, string[] values) {
-            if (values.Length == 0) return;
-            var rule = new Dictionary<string, object> { [key] = values };
-            if (profile.Enabled) rule["outbound"] = "vpn";
-            else rule["action"] = "reject";
-            rules.Add(rule);
-        }
-        // RE2 accepts escaped metacharacters, but not .NET's escaped spaces.
-        string Pattern(string path) => (OperatingSystem.IsWindows() ? "(?i)^" : "^") +
-            Regex.Replace(path, @"[\\.^$|?*+(){}\[\]]", m => "\\" + m.Value) +
-            (OperatingSystem.IsWindows() ? "$" : "/");
-        Add("process_path_regex", profile.Apps.Select(Pattern).ToArray());
-        if (OperatingSystem.IsWindows()) Add("process_name", ["Claude.exe", "claude.exe"]);
-        else Add("process_path_regex", [@"/Claude\.app/Contents/"]);
-        if (OperatingSystem.IsWindows() && profile.ProtectChat) Add("process_name", ["ChatGPT.exe"]);
-        Add("domain_suffix", profile.Domains);
-        var dnsRules = new List<object>();
-        if (profile.Domains.Length > 0)
-            dnsRules.Add(new { domain_suffix = profile.Domains, query_type = new[] { "A", "AAAA" }, server = "mapped" });
         return JsonSerializer.Serialize(new {
             log = new { level = "warn" },
-            dns = new { servers = new object[] {
-                new { type = "udp", tag = "resolver", server = "1.1.1.1" },
-                new { type = "fakeip", tag = "mapped", inet4_range = "198.18.0.0/15", inet6_range = "fc00::/18" }
-            }, rules = dnsRules, final = "resolver" },
-            inbounds = new[] { new { type = "tun", tag = "split", interface_name = OperatingSystem.IsWindows() ? "ClaudeSplitTun" : "", address = new[] { "172.28.113.1/30", "fdac:51a7::1/126" },
-                auto_route = true, strict_route = true, stack = "mixed" } },
-            outbounds = new object[] { Upstream(profile.Server), new { type = "direct", tag = "direct" } },
-            route = new { auto_detect_interface = true, default_domain_resolver = "resolver", rules, final = "direct" },
-            experimental = new { clash_api = new { external_controller = "127.0.0.1:24763", secret } }
+            dns = new { servers = new[] { new { type="udp", tag="resolver", server="1.1.1.1" } } },
+            inbounds = new[] { new { type="mixed", tag="mixed", listen="127.0.0.1", listen_port=port, set_system_proxy=false } },
+            outbounds = new[] { Upstream(profile.Server) },
+            route = new { default_domain_resolver = "resolver", final = "vpn" },
+            experimental = controller ? new { clash_api = new { external_controller="127.0.0.1:24763",secret } } : null
         }, Profile.Json);
     }
 }

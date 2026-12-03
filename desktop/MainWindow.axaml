@@ -1,27 +1,30 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:ui="using:ClaudeSplit" x:Class="ClaudeSplit.MainWindow" Title="Claude Split" Width="980" Height="710"
-        MinWidth="780" MinHeight="510" Background="#080D14" WindowStartupLocation="CenterScreen">
+        xmlns:ui="using:ClaudeSplit" x:Class="ClaudeSplit.MainWindow" Title="Tessera" FontFamily="avares://Tessera/Assets#Inter, Segoe UI" Width="1040" Height="760"
+        MinWidth="900" MinHeight="640" Background="#07070A" WindowStartupLocation="CenterScreen">
   <Window.Styles>
     <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style Selector="TextBlock.detail"><Setter Property="Foreground" Value="#ADC1C3"/><Setter Property="FontSize" Value="13"/></Style>
     <Style Selector="Button"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,9"/></Style>
-    <Style Selector="Button.primary"><Setter Property="Background" Value="#66F3D6"/><Setter Property="Foreground" Value="#112A25"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="#FF2E63"/><Setter Property="Foreground" Value="#08070B"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="TextBox"><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="12,9"/></Style>
-    <Style Selector="TabItem"><Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="14,10"/><Setter Property="Foreground" Value="#A6BBCA"/></Style>
-    <Style Selector="TabItem:selected"><Setter Property="Foreground" Value="#76F5DC"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TabItem"><Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="14,10"/><Setter Property="Foreground" Value="#B7ADB9"/></Style>
+    <Style Selector="TabItem:selected"><Setter Property="Foreground" Value="#FF6689"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="TextBox"><Setter Property="FontFamily" Value="Consolas"/><Setter Property="Background" Value="#0A121C"/><Setter Property="BorderBrush" Value="#30414F"/></Style>
     <Style Selector="ListBox"><Setter Property="Background" Value="#0C141D"/></Style>
+    <Style Selector="Button:focus-visible"><Setter Property="BorderBrush" Value="#FF6689"/><Setter Property="BorderThickness" Value="2"/></Style>
+    <Style Selector="TextBox:focus-within"><Setter Property="BorderBrush" Value="#FF6689"/></Style>
+    <Style Selector="ComboBox:focus-visible"><Setter Property="BorderBrush" Value="#FF6689"/></Style>
   </Window.Styles>
-  <Grid Margin="24,18" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
+  <Grid><ui:TileField Name="Tiles"/><Grid Margin="24,18" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
     <StackPanel Orientation="Horizontal" Spacing="10">
-      <Image Source="/icon.png" Width="34" Height="34"/>
-      <TextBlock Text="claude / split" FontFamily="Consolas" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <Image Source="/Assets/logo-512.png" Width="34" Height="34"/>
+      <TextBlock Text="Tessera" FontSize="25" FontWeight="SemiBold" VerticalAlignment="Center"/>
     </StackPanel>
-    <Border Grid.Row="1" Padding="16,10" CornerRadius="9" BoxShadow="0 6 16 0 #60000000" BorderBrush="#2E5860" BorderThickness="1">
+    <Border Grid.Row="1" Padding="16,10" CornerRadius="9" BoxShadow="0 6 16 0 #60000000" BorderBrush="#472331" BorderThickness="1">
       <Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#102D34" Offset="0"/><GradientStop Color="#121B2B" Offset="1"/>
+        <GradientStop Color="#241119" Offset="0"/><GradientStop Color="#131018" Offset="1"/>
       </LinearGradientBrush></Border.Background>
-      <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="15"><ui:RouteMap Name="Map" Height="98" ToolTip.Tip="Схема маршрутизации выбранных приложений"/>
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="15"><Ellipse Name="HealthDot" Width="10" Height="10" Fill="#FF5C5C" VerticalAlignment="Center"/>
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
           <TextBlock Name="ConnectionTitle" FontSize="21" FontWeight="SemiBold"/>
           <TextBlock Name="State" Classes="detail"/>
@@ -31,11 +34,23 @@
         <Button Name="Toggle" Grid.Column="2" Classes="primary" VerticalAlignment="Center" Click="ToggleClick"/>
       </Grid>
     </Border>
-    <TabControl Grid.Row="2" TabStripPlacement="Left" Background="#101923">
-      <TabItem Header="Приложения"><Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Margin="20,14,16,12">
-        <TextBlock Text="Приложения через VPN" FontSize="19" FontWeight="SemiBold"/>
+    <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8">
+<Border Name="Wizard" IsVisible="False" Background="#E318121C" BorderBrush="#472331" BorderThickness="1" CornerRadius="12" Padding="14">
+ <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"><StackPanel Spacing="4"><TextBlock Name="WizardTitle" Text="Настройка · 1 из 3" FontWeight="SemiBold"/><TextBlock Name="WizardText" Classes="detail" Text="На этом компьютере служба запускает локальный прокси и управляет защитой. Windows запросит права при установке."/></StackPanel><Button Grid.Column="1" Name="WizardNext" Content="Далее" Click="NextStep" VerticalAlignment="Center"/></Grid>
+</Border>
+<TabControl Name="Pages" Grid.Row="1" TabStripPlacement="Left" Background="#B80C0C10">
+      <TabItem Header="VPN"><Grid Margin="18,12" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" RowSpacing="9">
+<TextBlock Text="Подключения" FontSize="24" FontWeight="SemiBold"/>
+<Grid Grid.Row="1" ColumnDefinitions="155,*,Auto" ColumnSpacing="8"><TextBox Name="ConnectionName" Watermark="Имя"/><TextBox Grid.Column="1" Name="ConnectionInput" PasswordChar="●" Watermark="Подписка или ссылка сервера"/><Button Grid.Column="2" Content="Добавить" Click="AddConnection"/></Grid>
+<WrapPanel Grid.Row="2"><Button Content="Из Manta Ray" Click="ImportManta" Margin="0,0,8,0"/><Button Content="Импорт старого конфига" Click="ImportLegacy"/></WrapPanel>
+<ListBox Grid.Row="3" Name="NodeList"><ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" Margin="4"/></DataTemplate></ListBox.ItemTemplate></ListBox>
+<WrapPanel Grid.Row="4"><Button Content="Выбрать" Click="UseNode" Margin="0,0,8,4"/><Button Content="TCP-пинг" Click="PingNode" Margin="0,0,8,4"/><Button Content="Удалить сервер" Click="DeleteConnection" Margin="0,0,8,4"/><ComboBox Name="SubscriptionList" MinWidth="130" Margin="0,0,8,4"/><Button Content="Обновить" Click="RefreshSubscriptions" Margin="0,0,8,4"/><Button Content="Удалить подписку" Click="DeleteSubscription"/></WrapPanel>
+<TextBlock Grid.Row="5" Name="NodesStatus" Classes="detail"/>
+</Grid></TabItem>
+<TabItem Header="Приложения"><Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Margin="20,14,16,12">
+        <TextBlock Text="Приложения под защитой" FontSize="19" FontWeight="SemiBold"/>
         <Border Grid.Row="1" Background="#192B34" CornerRadius="8" Padding="12,8">
-          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Claude Desktop"/><TextBlock Grid.Column="1" Classes="detail" Text="Встроенное правило"/></Grid>
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Claude Desktop"/><TextBlock Grid.Column="1" Classes="detail" Text="Маршрут через системный PAC"/></Grid>
         </Border>
         <ListBox Grid.Row="2" Name="AppsList" SelectionChanged="AppSelectionChanged">
           <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="2,3" Spacing="2">
@@ -44,7 +59,7 @@
           </StackPanel></DataTemplate></ListBox.ItemTemplate>
         </ListBox>
         <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8">
-          <Button Content="Добавить приложение…" Click="PickApp"/>
+          <Button Content="Добавить для защиты…" Click="PickApp"/>
           <Button Name="RemoveButton" Content="Убрать" IsEnabled="False" Click="RemoveApp"/>
         </StackPanel>
       </Grid></TabItem>
@@ -58,7 +73,7 @@
         <TextBlock Text="Адрес сервера" FontWeight="SemiBold" FontSize="19"/>
         <TextBox Name="ServerBox" PasswordChar="●" Watermark="socks5://127.0.0.1:10808"/>
         <TextBlock Classes="detail" Text="Вставьте ссылку VLESS TCP / Reality или SOCKS5. Для локального Xray используйте SOCKS5 на порту 10808."/>
-        <Separator/><CheckBox Name="Startup" Content="Открывать в трее при входе в Windows" Click="StartupClick"/>
+        <Separator/><CheckBox Name="ReduceMotion" Content="Уменьшить анимацию" Click="MotionChanged"/><CheckBox Name="MediaMode" Content="YouTube и Discord через VPN"/><CheckBox Name="CliProxy" Content="Прокси для консольных приложений при включённом VPN"/><Button Content="Экспорт диагностики" Click="Diagnostics"/><Button Content="Удалить Tessera" Click="UninstallClick"/><CheckBox Name="Startup" Content="Открывать в трее при входе в Windows" Click="StartupClick"/>
       </StackPanel></ScrollViewer></TabItem>
       <TabItem Header="Защита приложений"><ScrollViewer><StackPanel Margin="20,14" Spacing="12">
 <TextBlock Text="Блокировка прямого выхода" FontSize="22" FontWeight="SemiBold"/>
@@ -69,9 +84,9 @@
 </StackPanel></ScrollViewer></TabItem>
 <TabItem Header="Zapret" Name="ZapretTab"><StackPanel Margin="20,14" Spacing="12">
 <TextBlock Text="YouTube и Discord" FontSize="22" FontWeight="SemiBold"/>
-<TextBlock Classes="detail" Text="Управление установленным zapret через задачи Windows."/>
+<TextBlock Classes="detail" Text="Пресеты Flowseal и проверка прямого доступа."/>
 <Border Background="#213338" Padding="14" CornerRadius="10"><TextBlock Name="ZapStatus"/></Border>
-<StackPanel Orientation="Horizontal" Spacing="8"><Button Name="StartZap" Content="Запустить" Click="ZapClick"/><Button Name="StopZap" Content="Остановить" Click="ZapClick"/></StackPanel>
+<ComboBox Name="ZapPreset" MinWidth="240"/><WrapPanel><Button Name="UpdateZap" Content="Обновить из Flowseal" Click="UpdateZapret" Margin="0,0,8,0"/><Button Content="Тест YouTube и Discord" Click="CheckZapret"/></WrapPanel><TextBlock Name="ZapDetails" Classes="detail"/><StackPanel Orientation="Horizontal" Spacing="8"><Button Name="StartZap" Content="Запустить" Click="ZapClick"/><Button Name="StopZap" Content="Остановить" Click="ZapClick"/></StackPanel>
 </StackPanel></TabItem>
 <TabItem Header="Проверка"><ScrollViewer><StackPanel Margin="20,14,16,12" Spacing="10">
         <TextBlock Text="Куда пойдёт запрос?" FontSize="19" FontWeight="SemiBold"/>
@@ -81,10 +96,10 @@
           <StackPanel Spacing="4"><TextBlock Name="PreviewTitle" FontWeight="SemiBold"/><TextBlock Name="PreviewDetail" Classes="detail"/></StackPanel>
         </Border>
       </StackPanel></ScrollViewer></TabItem>
-    </TabControl>
+    </TabControl></Grid>
     <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10">
       <TextBlock Name="Feedback" VerticalAlignment="Center" Classes="detail"/>
       <Button Name="SaveButton" Grid.Column="1" Content="Сохранить изменения" Click="SaveClick"/>
     </Grid>
   </Grid>
-</Window>
+</Grid></Window>

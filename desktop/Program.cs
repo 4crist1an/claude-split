@@ -13,12 +13,38 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        if (args is ["--install-service", var profile]) {
+        if (args is ["--import-manta"]) {
+            try {
+                var catalog=Catalog.Load();
+                int subscriptions=catalog.ImportManta();
+                int cached=Migration.ImportCached(catalog).GetAwaiter().GetResult();
+                int online=0;
+                foreach (var subscription in catalog.Subscriptions.ToArray()) {
+                    try {
+                        var nodes=Catalog.Fetch(subscription).GetAwaiter().GetResult();
+                        catalog.Nodes.RemoveAll(n=>n.Group==subscription.Name);
+                        catalog.Nodes.AddRange(nodes);
+                        online+=nodes.Length;
+                    } catch (Exception) { }
+                }
+                catalog.Save();
+                Console.WriteLine($"Subscriptions: {subscriptions}. Cached: {cached}. Online: {online}.");
+            } catch(Exception) { Environment.ExitCode=1; }
+        } else if (args is ["--download-flowseal"]) {
+            try { Console.WriteLine(ZapretRelease.Download().GetAwaiter().GetResult()); }
+            catch(Exception e) { Console.Error.WriteLine(e.Message); Environment.ExitCode=1; }
+        } else if (args is ["--stop-flowseal",var root] && OperatingSystem.IsWindows()) {
+            try { ZapretRelease.Stop(root); } catch(Exception) { Environment.ExitCode=1; }
+        } else if (args is ["--check-pac",var inputPac,var outputPac]) {
+            Profile.Write(outputPac,PacServer.Script(Profile.Read(inputPac)),true);
+        } else if (args is ["--uninstall"] && OperatingSystem.IsWindows()) {
+            try { Removal.Elevated(); } catch (Exception) { Environment.ExitCode = 1; }
+        } else if (args is ["--install-service", var profile]) {
             try { Installer.InstallService(profile).GetAwaiter().GetResult(); }
             catch (Exception e) { Console.Error.WriteLine(e.Message); Environment.ExitCode = 1; }
         } else if (args is ["--service"]) {
             var builder = Host.CreateApplicationBuilder();
-            builder.Services.AddWindowsService(o => o.ServiceName = "ClaudeSplit");
+            builder.Services.AddWindowsService(o => o.ServiceName = "TesseraRouting");
             builder.Services.AddHostedService<Engine>();
             using var host = builder.Build();
             host.Run();
@@ -39,11 +65,11 @@ sealed class App : Application
     public override void OnFrameworkInitializationCompleted() {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime) {
             lifetime.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            using var iconStream = AssetLoader.Open(new Uri("avares://ClaudeSplit/icon.png"));
+            using var iconStream = AssetLoader.Open(new Uri("avares://Tessera/Assets/logo-512.png"));
             var icon = new WindowIcon(iconStream);
             var window = new MainWindow { Icon = icon };
             void Open() { window.Show(); window.WindowState = WindowState.Normal; window.Activate(); }
-            var open = new NativeMenuItem("Открыть Claude Split");
+            var open = new NativeMenuItem("Открыть Tessera");
             open.Click += (_, _) => Open();
             var quit = new NativeMenuItem("Выйти из интерфейса");
             bool exiting = false;
@@ -54,9 +80,27 @@ sealed class App : Application
                     window.Hide();
                 }
             };
-            var tray = new TrayIcon { Icon = icon, ToolTipText = "Claude Split",
+            var tray = new TrayIcon { Icon = icon, ToolTipText = "Tessera",
                 Menu = new NativeMenu { Items = { open, quit } }, IsVisible = true };
             tray.Clicked += (_, _) => Open();
+            WindowIcon LoadIcon(string name) {
+                using var stream=AssetLoader.Open(new Uri("avares://Tessera/Assets/"+name+".ico"));
+                return new WindowIcon(stream);
+            }
+            var trayOffline=LoadIcon("tray");
+            var trayReady=LoadIcon("tray-ready");
+            var trayWait=LoadIcon("tray-wait");
+            var stateTimer=new Avalonia.Threading.DispatcherTimer { Interval=TimeSpan.FromSeconds(3) };
+            stateTimer.Tick+=(_,_)=>{
+                try {
+                    var status=System.Text.Json.JsonSerializer.Deserialize<EngineStatus>(File.ReadAllText(Engine.StatusFile));
+                    bool fresh=status!=null&&DateTimeOffset.UtcNow-status.Time<TimeSpan.FromSeconds(12);
+                    tray.Icon=!fresh ? trayOffline : status!.Revision!=null && status.Message.StartsWith("Правила",StringComparison.Ordinal) ? trayReady : trayWait;
+                } catch(Exception) { tray.Icon=trayOffline; }
+            };
+            tray.Icon=trayOffline;
+            stateTimer.Start();
+            lifetime.Exit+=(_,_)=>stateTimer.Stop();
             TrayIcon.SetIcons(this, new TrayIcons { tray });
             if (lifetime.Args?.Contains("--tray") != true) lifetime.MainWindow = window;
             lifetime.Exit += (_, _) => tray.Dispose();

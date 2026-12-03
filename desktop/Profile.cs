@@ -13,7 +13,10 @@ public sealed record Profile(bool Enabled, string Server, string[] Apps, string[
     public bool ProtectChat { get; init; }
     public static Profile Initial => new(false, "socks5://127.0.0.1:10808", [],
         ["claude.ai", "anthropic.com"]);
-    public static string UserFile => Path.Combine(OperatingSystem.IsMacOS() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeSplitDesktop", "profile.json");
+    public bool MediaThroughVpn { get; init; }
+    public bool CliProxy { get; init; }
+    public static string Folder => Path.Combine(OperatingSystem.IsMacOS() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tessera");
+    public static string UserFile => Path.Combine(Folder,"profile.json");
     public static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     [System.Text.Json.Serialization.JsonIgnore]
     public string Revision => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this)));
@@ -21,7 +24,7 @@ public sealed record Profile(bool Enabled, string Server, string[] Apps, string[
     {
         using var f = File.OpenRead(path);
         if (f.Length > 65536) throw new FormatException("Слишком большой профиль.");
-        return (JsonSerializer.Deserialize<Profile>(f) ?? throw new FormatException("Пустой профиль.")).Validate();
+        return SecretStore.Read(f).Validate();
     }
 
     public Profile Validate()

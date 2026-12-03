@@ -12,13 +12,14 @@ public sealed record AppEntry(string Path) { public string Name => System.IO.Pat
 public partial class MainWindow : Window
 {
     private Profile saved = Profile.Initial;
+    private string? pacRevision;
     private readonly ObservableCollection<AppEntry> apps = [];
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
     public MainWindow() {
         InitializeComponent();
         try {
             if (File.Exists(Profile.UserFile)) saved = Profile.Read(Profile.UserFile);
-            else Profile.Write(Profile.UserFile, JsonSerializer.Serialize(saved, Profile.Json), true);
+            else { var previous = Path.Combine(Path.GetDirectoryName(Profile.Folder)!,"ClaudeSplitDesktop","profile.json"); if (File.Exists(previous)) saved = Profile.Read(previous); SecretStore.Save(saved); }
         } catch (Exception e) { Feedback.Text = "Ошибка чтения профиля: " + e.Message; }
         foreach (var app in saved.Apps) apps.Add(new(app));
         AppsList.ItemsSource = apps;
@@ -36,7 +37,7 @@ public partial class MainWindow : Window
         foreach (var (box, _) in Presets()) box.IsCheckedChanged += (_, _) => UpdateDraft();
         Startup.IsVisible = ZapretTab.IsVisible = OperatingSystem.IsWindows();
         if (OperatingSystem.IsWindows()) {
-            Startup.IsChecked = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)?.GetValue("ClaudeSplit") != null;
+            Startup.IsChecked = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)?.GetValue("Tessera") != null;
             Startup.IsEnabled = Installer.Registered || Installer.Packaged;
         }
         GuardOptions.IsVisible = OperatingSystem.IsWindows();
@@ -47,7 +48,7 @@ public partial class MainWindow : Window
         if (OperatingSystem.IsWindows()) InspectGuard(null,new RoutedEventArgs());
         UpdateDraft();
         timer.Tick += (_, _) => Refresh();
-        timer.Start();
+        timer.Start(); InitFeatures();
         Closed += (_, _) => timer.Stop();
     }
     private async void InstallClick(object? sender, RoutedEventArgs args) {
@@ -60,7 +61,7 @@ public partial class MainWindow : Window
         finally { InstallButton.IsEnabled = true; Refresh(); }
     }
 
-    private void Refresh() { Map.SetRoute(null);
+    private void Refresh() {
         if (OperatingSystem.IsWindows()) {
             Startup.IsEnabled = Installer.Registered || Installer.Packaged;
             bool running = false;
@@ -70,10 +71,14 @@ public partial class MainWindow : Window
         }
         InstallButton.IsVisible = Installer.Packaged && !Installer.Registered;
         Toggle.IsVisible = !InstallButton.IsVisible;
+        HealthDot.Fill = Avalonia.Media.Brush.Parse("#FF5C5C");
         ConnectionTitle.Text = "Состояние неизвестно";
         var server = new Uri(saved.Server);
         Endpoint.Text = $"{server.Scheme.ToUpperInvariant()}   ·   {server.Host}:{server.Port}";
         Toggle.Content = saved.Enabled ? "Выключить VPN" : "Включить VPN";
+        if (OperatingSystem.IsWindows() && !saved.Enabled && pacRevision != saved.Revision) {
+            try { PacServer.Apply(saved,false); pacRevision=saved.Revision; } catch (UnauthorizedAccessException) { }
+        }
         if (InstallButton.IsVisible) {
             ConnectionTitle.Text = "Первый запуск";
             State.Text = "Установите сетевую службу, чтобы включить маршрутизацию.";
@@ -88,7 +93,11 @@ public partial class MainWindow : Window
                 ConnectionTitle.Text = "Применение правил";
                 State.Text = "Служба загружает сохранённый профиль";
             } else {
-                Map.SetRoute(saved.Enabled);
+                HealthDot.Fill = Avalonia.Media.Brush.Parse(saved.Enabled ? "#46E39B" : "#FFC857");
+                var pacKey=$"{saved.Revision}/{status.PacPort}/{status.ProxyPort}";
+                if (OperatingSystem.IsWindows() && saved.Enabled && pacRevision!=pacKey) {
+                    PacServer.Apply(saved,true,status.PacPort,status.ProxyPort); pacRevision=pacKey;
+                }
                 ConnectionTitle.Text = saved.Enabled ? "Маршрутизация через VPN" : "VPN выключен";
                 State.Text = status.Message;
             }
@@ -134,14 +143,41 @@ public partial class MainWindow : Window
         if (!OperatingSystem.IsWindows()) return;
         try {
             using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
-            var executable = Installer.Registered ? Path.Combine(Engine.Root,"app","ClaudeSplit.exe") : Environment.ProcessPath;
-            if (Startup.IsChecked == true) key.SetValue("ClaudeSplit", $"\"{executable}\" --tray");
-            else key.DeleteValue("ClaudeSplit",false);
+            var executable = Installer.Registered ? Path.Combine(Engine.Root,"app","Tessera.exe") : Environment.ProcessPath;
+            if (Startup.IsChecked == true) key.SetValue("Tessera", $"\"{executable}\" --tray");
+            else key.DeleteValue("Tessera",false);
         } catch (Exception e) { Startup.IsChecked = Startup.IsChecked != true; Feedback.Text = e.Message; }
     }
 
     private async void ZapClick(object? sender, RoutedEventArgs args) {
         if (!OperatingSystem.IsWindows()) return;
+        if(sender==StartZap && ZapPreset.SelectedItem is string preset) {
+            try {
+                if(new[]{"winws","winws2"}.Any(name=>{
+                    var running=System.Diagnostics.Process.GetProcessesByName(name);
+                    foreach(var process in running) process.Dispose();
+                    return running.Length!=0;
+                })) { ZapDetails.Text="Сначала остановите активный zapret."; return; }
+                var start=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe")) {
+                    WorkingDirectory=ZapretRelease.Root,UseShellExecute=true,Verb="runas",
+                    ArgumentList={"/d","/c",preset}
+                };
+                using var starter=System.Diagnostics.Process.Start(start);
+                Profile.Write(Path.Combine(Profile.Folder,"preset.txt"),preset,true);
+                ZapDetails.Text="Команда запуска отправлена. Проверьте статус процесса и доступ.";
+            } catch(Exception ex) { ZapDetails.Text=ex.Message; }
+            return;
+        }
+        if(sender==StopZap && ZapPreset.SelectedItem is string) {
+            try {
+                using var helper=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) {
+                    UseShellExecute=true,Verb="runas",ArgumentList={"--stop-flowseal",ZapretRelease.Root}
+                })!;
+                await helper.WaitForExitAsync();
+                ZapDetails.Text=helper.ExitCode==0?"Команда остановки завершена.":"Не удалось остановить zapret.";
+            } catch(Exception ex) { ZapDetails.Text=ex.Message; }
+            return;
+        }
         var task = sender == StartZap ? "ClaudeVPN-Zapret-Start" : "ClaudeVPN-Zapret-Stop";
         try {
             using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
@@ -162,7 +198,7 @@ public partial class MainWindow : Window
                 dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2",true)!)!;
                 int count = 0, chat = 0;
                 foreach (dynamic rule in policy.Rules)
-                    if (((string)rule.Name).StartsWith("ClaudeSplit Desktop / ") && rule.Enabled && rule.Direction == 2 && rule.Action == 0) {
+                    if (((string)rule.Name).StartsWith("TesseraGuard / ") && rule.Enabled && rule.Direction == 2 && rule.Action == 0) {
                         string file = Path.GetFileName((string?)rule.ApplicationName ?? "");
                         if (file.Contains("claude",StringComparison.OrdinalIgnoreCase)) count++;
                         if (file.Equals("ChatGPT.exe",StringComparison.OrdinalIgnoreCase)) chat++;
@@ -176,11 +212,11 @@ public partial class MainWindow : Window
 
     private Profile Draft() => new(saved.Enabled, ServerBox.Text?.Trim() ?? "",
         apps.Select(a => a.Path).ToArray(), (DomainBox.Text ?? "").Split(
-        ['\n','\r',',',';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Concat(Presets().Where(p => p.Box.IsChecked == true).SelectMany(p => p.Domains)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()) { ProtectClaude = ClaudeGuard.IsChecked == true, ProtectChat = ChatGuard.IsChecked == true };
+        ['\n','\r',',',';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Concat(Presets().Where(p => p.Box.IsChecked == true).SelectMany(p => p.Domains)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()) { ProtectClaude = ClaudeGuard.IsChecked == true, ProtectChat = ChatGuard.IsChecked == true, MediaThroughVpn = MediaMode.IsChecked == true, CliProxy = CliProxy.IsChecked == true };
 
     private void UpdateDraft() {
         var draft = Draft();
-        SaveButton.IsEnabled = draft.ProtectClaude != saved.ProtectClaude || draft.ProtectChat != saved.ProtectChat || draft.Server != saved.Server || !draft.Domains.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(saved.Domains)
+        SaveButton.IsEnabled = draft.MediaThroughVpn != saved.MediaThroughVpn || draft.CliProxy != saved.CliProxy || draft.ProtectClaude != saved.ProtectClaude || draft.ProtectChat != saved.ProtectChat || draft.Server != saved.Server || !draft.Domains.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(saved.Domains)
             || !draft.Apps.SequenceEqual(saved.Apps);
         Feedback.Text = SaveButton.IsEnabled ? "Есть несохранённые изменения" : "Изменения сохранены";
     }
@@ -193,7 +229,7 @@ public partial class MainWindow : Window
             if (Uri.TryCreate(input, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
                 input = url.IdnHost;
             var host = Profile.Domain(input);
-            var match = saved.Domains.Where(d => host == d || host.EndsWith("." + d, StringComparison.Ordinal))
+            var match = PacServer.Domains(saved).Where(d => host == d || host.EndsWith("." + d, StringComparison.Ordinal))
                 .OrderByDescending(d => d.Length).FirstOrDefault();
             PreviewTitle.Text = match == null ? "Напрямую" : saved.Enabled ? "Через VPN" : "Блокировка при работающей службе";
             PreviewDetail.Text = match == null ? "Для этого домена нет отдельного правила." : $"Совпало правило для {match}";
@@ -208,7 +244,7 @@ public partial class MainWindow : Window
     private void Save(Profile candidate, bool normalizeEditor) {
         try {
             var updated = candidate.Validate();
-            Profile.Write(Profile.UserFile, JsonSerializer.Serialize(updated, Profile.Json), true);
+            SecretStore.Save(updated);
             saved = updated;
             if (normalizeEditor) LoadDomains();
             UpdateDraft();
