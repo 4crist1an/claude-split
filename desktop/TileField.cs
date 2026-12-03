@@ -76,10 +76,10 @@ public sealed class TileField : Control
         for (int level=0; level<=LightSteps; level++) {
             double strength=level/(double)LightSteps;
             ambientEdges[level]=new Pen(new SolidColorBrush(Blend(rim,accent,.31*strength)),1);
-            highlights[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(148*strength))),1.15);
-            cornerGlow[level]=new Pen(new SolidColorBrush(Alpha(accent,(byte)(96*strength))),4.2,
+            highlights[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(146*strength))),1.2, lineCap:PenLineCap.Round);
+            cornerGlow[level]=new Pen(new SolidColorBrush(Alpha(accent,(byte)(62*strength))),3.6,
                 lineCap:PenLineCap.Round);
-            cornerRim[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(235*strength))),1.3,
+            cornerRim[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(176*strength))),1.2,
                 lineCap:PenLineCap.Round);
             for (int angle=0; angle<ReflectionAngles; angle++) {
                 double radians=angle*2*Math.PI/ReflectionAngles;
@@ -150,7 +150,7 @@ public sealed class TileField : Control
         tiles=list.ToArray();
     }
 
-    private void DrawLitTile(DrawingContext context, Rect tile, Vector direction, double strength, int level)
+    private void DrawLitTile(DrawingContext context, Rect tile, Vector direction, double strength)
     {
         const double maxAngle = .69;
         const double camera = 250;
@@ -196,27 +196,28 @@ public sealed class TileField : Control
 
         if (strength > .035) context.DrawGeometry(Side,null,FaceAt(-depth));
         var surface=FaceAt(0);
-        context.DrawGeometry(Face,ambientEdges[level],surface);
+        var lightCenter=center+direction;
+        var faceLight=ReflectionLevel(direction.Length);
+        context.DrawGeometry(Face,ambientEdges[faceLight],surface);
 
         int angle=(int)Math.Round(Math.Atan2(direction.Y,direction.X)*ReflectionAngles/(2*Math.PI));
         angle=(angle+ReflectionAngles)%ReflectionAngles;
-        context.DrawGeometry(reflections[level,angle],null,surface);
+        if(faceLight>0) context.DrawGeometry(reflections[faceLight,angle],null,surface);
 
-        double towardX=Math.Abs(direction.X)/Math.Max(direction.Length,1);
-        double towardY=Math.Abs(direction.Y)/Math.Max(direction.Length,1);
-        double x = Math.CopySign(halfWidth-1.6,direction.X);
-        double y = Math.CopySign(halfHeight-1.6,direction.Y);
-        if (towardX > .22)
-            context.DrawLine(highlights[(int)Math.Round(level*towardX)],Project(x,-halfHeight*.69,0),Project(x,halfHeight*.69,0));
-        if (towardY > .22)
-            context.DrawLine(highlights[(int)Math.Round(level*towardY)],Project(-halfWidth*.75,y,0),Project(halfWidth*.75,y,0));
-
-        if (level < 3) return;
-        var lightCenter=center+direction;
         var a=Project(-halfWidth,-halfHeight,0);
         var b=Project(halfWidth,-halfHeight,0);
         var c=Project(halfWidth,halfHeight,0);
         var d=Project(-halfWidth,halfHeight,0);
+        DrawEdge(Lerp(a,b,.12),Lerp(b,a,.12));
+        DrawEdge(Lerp(b,c,.16),Lerp(c,b,.16));
+        DrawEdge(Lerp(c,d,.12),Lerp(d,c,.12));
+        DrawEdge(Lerp(d,a,.16),Lerp(a,d,.16));
+
+        void DrawEdge(Point start,Point end) {
+            var middle=Lerp(start,end,.5);
+            var edgeLevel=ReflectionLevel(new Vector(lightCenter.X-middle.X,lightCenter.Y-middle.Y).Length);
+            if(edgeLevel>0) context.DrawLine(highlights[edgeLevel],start,end);
+        }
         DrawCorner(d,a,b,.16,.12);
         DrawCorner(a,b,c,.12,.16);
         DrawCorner(b,c,d,.16,.12);
@@ -227,9 +228,8 @@ public sealed class TileField : Control
             var end=Lerp(corner,next,insetOut);
             var bevelCenter=Lerp(Lerp(start,end,.5),corner,.5);
             double distanceToLamp=new Vector(lightCenter.X-bevelCenter.X,lightCenter.Y-bevelCenter.Y).Length;
-            double proximity=Math.Max(0,1-distanceToLamp/LightRadius);
-            var cornerLevel=(int)Math.Round(LightSteps*proximity*proximity*(3-2*proximity));
-            if(cornerLevel<3) return;
+            int cornerLevel=ReflectionLevel(distanceToLamp);
+            if(cornerLevel==0) return;
             var curve=new StreamGeometry();
             using(var builder=curve.Open()) {
                 builder.BeginFigure(start,false);
@@ -240,6 +240,12 @@ public sealed class TileField : Control
             context.DrawGeometry(null,cornerRim[cornerLevel],curve);
         }
     }
+    private static int ReflectionLevel(double distance)
+    {
+        double remaining=Math.Max(0,1-distance/LightRadius);
+        return (int)Math.Round(LightSteps*remaining*remaining*remaining);
+    }
+
     private static Point Lerp(Point a,Point b,double weight) =>
         new(a.X+(b.X-a.X)*weight,a.Y+(b.Y-a.Y)*weight);
 
@@ -258,7 +264,7 @@ public sealed class TileField : Control
             var intensity=near*near*(3-2*near);
             var level=(int)Math.Round(intensity*LightSteps);
             if (level>0 && ambientEdges.Length>level)
-                DrawLitTile(context,tile,direction,moving ? tiltAmount*intensity : 0,level);
+                DrawLitTile(context,tile,direction,moving ? tiltAmount*intensity : 0);
             else context.DrawRectangle(Face,Edge,tile,13,13);
         }
     }
