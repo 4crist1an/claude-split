@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="ClaudeSplit.MainWindow" Title="Claude Split" Width="776" Height="620"
-        MinWidth="590" MinHeight="510" Background="#11171C" WindowStartupLocation="CenterScreen">
+        x:Class="ClaudeSplit.MainWindow" Title="Claude Split" Width="930" Height="660"
+        MinWidth="740" MinHeight="510" Background="#11171C" WindowStartupLocation="CenterScreen">
   <Window.Styles>
     <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style Selector="TextBlock.detail"><Setter Property="Foreground" Value="#ADC1C3"/><Setter Property="FontSize" Value="13"/></Style>
@@ -27,8 +27,8 @@
         <Button Name="Toggle" Grid.Column="1" Classes="primary" VerticalAlignment="Center" Click="ToggleClick"/>
       </Grid>
     </Border>
-    <TabControl Grid.Row="2">
-      <TabItem Header="Приложения"><Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Margin="0,12,0,0">
+    <TabControl Grid.Row="2" TabStripPlacement="Left" Background="#182127">
+      <TabItem Header="Приложения"><Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Margin="20,14,16,12">
         <TextBlock Text="Приложения через VPN" FontSize="19" FontWeight="SemiBold"/>
         <Border Grid.Row="1" Background="#20302F" CornerRadius="8" Padding="12,8">
           <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Claude Desktop"/><TextBlock Grid.Column="1" Classes="detail" Text="Встроенное правило"/></Grid>
@@ -44,18 +44,31 @@
           <Button Name="RemoveButton" Content="Убрать" IsEnabled="False" Click="RemoveApp"/>
         </StackPanel>
       </Grid></TabItem>
-      <TabItem Header="Домены"><Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="0,12,0,0">
-        <TextBlock Text="Домены через VPN" FontSize="19" FontWeight="SemiBold"/>
-        <TextBlock Grid.Row="1" Classes="detail" Text="Введите по одному домену на строку. Поддомены включаются автоматически."/>
+      <TabItem Header="Сервисы и домены"><Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="20,14,16,12">
+        <StackPanel Spacing="6"><TextBlock Text="Сервисы через VPN" FontSize="21" FontWeight="SemiBold"/>
+<WrapPanel><CheckBox Name="ClaudeSites" Content="Claude" Margin="0,0,20,0"/><CheckBox Name="ChatSites" Content="ChatGPT" Margin="0,0,20,0"/><CheckBox Name="GeminiSites" Content="Gemini"/></WrapPanel></StackPanel>
+        <TextBlock Grid.Row="1" Classes="detail" Text="Свои домены · по одному на строку, включая поддомены."/>
         <TextBox Grid.Row="2" Name="DomainBox" AcceptsReturn="True" TextWrapping="Wrap" Watermark="example.com"/>
       </Grid></TabItem>
-      <TabItem Header="Сервер"><ScrollViewer><StackPanel Margin="0,12,0,0" Spacing="10">
+      <TabItem Header="Настройки"><ScrollViewer><StackPanel Margin="20,14,16,12" Spacing="10">
         <TextBlock Text="Адрес сервера" FontWeight="SemiBold" FontSize="19"/>
         <TextBox Name="ServerBox" PasswordChar="●" Watermark="socks5://127.0.0.1:10808"/>
         <TextBlock Classes="detail" Text="Вставьте ссылку VLESS TCP / Reality или SOCKS5. Для локального Xray используйте SOCKS5 на порту 10808."/>
-        <TextBlock Name="ProtectionNote" Foreground="#E6CB93"/>
+        <Separator/><CheckBox Name="Startup" Content="Открывать в трее при входе в Windows" Click="StartupClick"/>
       </StackPanel></ScrollViewer></TabItem>
-      <TabItem Header="Проверка"><ScrollViewer><StackPanel Margin="0,12,0,0" Spacing="10">
+      <TabItem Header="Защита Claude"><ScrollViewer><StackPanel Margin="20,14" Spacing="12">
+<TextBlock Text="Защита Claude Desktop" FontSize="22" FontWeight="SemiBold"/>
+<TextBlock Name="ProtectionNote" Classes="detail"/>
+<Button Content="Проверить брандмауэр" Click="InspectGuard"/>
+<TextBlock Name="GuardResult" TextWrapping="Wrap"/>
+</StackPanel></ScrollViewer></TabItem>
+<TabItem Header="Zapret" Name="ZapretTab"><StackPanel Margin="20,14" Spacing="12">
+<TextBlock Text="YouTube и Discord" FontSize="22" FontWeight="SemiBold"/>
+<TextBlock Classes="detail" Text="Управление установленным zapret через задачи Windows."/>
+<Border Background="#213338" Padding="14" CornerRadius="10"><TextBlock Name="ZapStatus"/></Border>
+<StackPanel Orientation="Horizontal" Spacing="8"><Button Name="StartZap" Content="Запустить" Click="ZapClick"/><Button Name="StopZap" Content="Остановить" Click="ZapClick"/></StackPanel>
+</StackPanel></TabItem>
+<TabItem Header="Проверка"><ScrollViewer><StackPanel Margin="20,14,16,12" Spacing="10">
         <TextBlock Text="Куда пойдёт запрос?" FontSize="19" FontWeight="SemiBold"/>
         <TextBlock Classes="detail" Text="Прогноз для обычного браузера по сохранённым правилам. Если сам браузер добавлен в VPN, действует правило приложения."/>
         <TextBox Name="Lookup" Watermark="Домен или ссылка" MaxLength="2048"/>

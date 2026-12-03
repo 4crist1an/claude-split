@@ -23,7 +23,7 @@ public partial class MainWindow : Window
         foreach (var app in saved.Apps) apps.Add(new(app));
         AppsList.ItemsSource = apps;
         ServerBox.Text = saved.Server;
-        DomainBox.Text = string.Join(Environment.NewLine, saved.Domains);
+        LoadDomains();
         Refresh();
         ProtectionNote.Text = OperatingSystem.IsMacOS()
             ? "На Mac блокировка действует, пока работает служба. При её перезапуске возможен прямой выход."
@@ -33,6 +33,12 @@ public partial class MainWindow : Window
         apps.CollectionChanged += (_, _) => UpdateDraft();
         Lookup.TextChanged += (_, _) => UpdatePreview();
         UpdateDraft();
+        foreach (var (box, _) in Presets()) box.IsCheckedChanged += (_, _) => UpdateDraft();
+        Startup.IsVisible = ZapretTab.IsVisible = OperatingSystem.IsWindows();
+        if (OperatingSystem.IsWindows()) {
+            Startup.IsChecked = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)?.GetValue("ClaudeSplit") != null;
+            Startup.IsEnabled = Installer.Registered || Installer.Packaged;
+        }
         timer.Tick += (_, _) => Refresh();
         timer.Start();
         Closed += (_, _) => timer.Stop();
@@ -41,12 +47,20 @@ public partial class MainWindow : Window
         InstallButton.IsEnabled = false;
         try {
             await Installer.InstallAsync();
+            if (OperatingSystem.IsWindows()) Startup.IsChecked = true;
             Feedback.Text = "Служба установлена";
         } catch (Exception e) { Feedback.Text = e.Message; }
         finally { InstallButton.IsEnabled = true; Refresh(); }
     }
 
     private void Refresh() {
+        if (OperatingSystem.IsWindows()) {
+            Startup.IsEnabled = Installer.Registered || Installer.Packaged;
+            bool running = false;
+            foreach (var name in new[] { "winws", "winws2" })
+                foreach (var process in System.Diagnostics.Process.GetProcessesByName(name)) { running = true; process.Dispose(); }
+            ZapStatus.Text = running ? "Процесс zapret работает" : "Процесс zapret остановлен";
+        }
         InstallButton.IsVisible = Installer.Packaged && !Installer.Registered;
         Toggle.IsVisible = !InstallButton.IsVisible;
         ConnectionTitle.Text = "Состояние неизвестно";
@@ -93,13 +107,69 @@ public partial class MainWindow : Window
     private void AppSelectionChanged(object? sender, SelectionChangedEventArgs args) =>
         RemoveButton.IsEnabled = AppsList.SelectedItem is AppEntry;
 
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private (CheckBox Box,string[] Domains)[] Presets() => [
+        (ClaudeSites, ["claude.ai","anthropic.com"]),
+        (ChatSites, ["chatgpt.com","openai.com","oaistatic.com","oaiusercontent.com","chatgpt.livekit.cloud"]),
+        (GeminiSites, ["gemini.google.com","generativelanguage.googleapis.com"])];
+
+    private void LoadDomains() {
+        var remaining = saved.Domains.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (box, domains) in Presets()) {
+            box.IsChecked = domains.All(remaining.Contains);
+            if (box.IsChecked == true) remaining.ExceptWith(domains);
+        }
+        DomainBox.Text = string.Join(Environment.NewLine,remaining);
+    }
+
+    private void StartupClick(object? sender, RoutedEventArgs args) {
+        if (!OperatingSystem.IsWindows()) return;
+        try {
+            using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
+            var executable = Installer.Registered ? Path.Combine(Engine.Root,"app","ClaudeSplit.exe") : Environment.ProcessPath;
+            if (Startup.IsChecked == true) key.SetValue("ClaudeSplit", $"\"{executable}\" --tray");
+            else key.DeleteValue("ClaudeSplit",false);
+        } catch (Exception e) { Startup.IsChecked = Startup.IsChecked != true; Feedback.Text = e.Message; }
+    }
+
+    private async void ZapClick(object? sender, RoutedEventArgs args) {
+        if (!OperatingSystem.IsWindows()) return;
+        var task = sender == StartZap ? "ClaudeVPN-Zapret-Start" : "ClaudeVPN-Zapret-Stop";
+        try {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                Path.Combine(Environment.SystemDirectory,"schtasks.exe")) {
+                UseShellExecute=false, CreateNoWindow=true, ArgumentList={"/Run","/TN",task}
+            })!;
+            await process.WaitForExitAsync();
+            Feedback.Text = process.ExitCode == 0 ? "Команда передана zapret" : $"Не удалось запустить задачу {task}";
+        } catch (Exception e) { Feedback.Text=e.Message; }
+    }
+
+    private async void InspectGuard(object? sender, RoutedEventArgs args) {
+        if (!OperatingSystem.IsWindows()) { GuardResult.Text = "Проверка доступна в Windows."; return; }
+        GuardResult.Text = "Проверяю правила…";
+        try {
+            GuardResult.Text = await Task.Run(() => {
+                if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+                dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2",true)!)!;
+                int count = 0;
+                foreach (dynamic rule in policy.Rules)
+                    if (((string)rule.Name).StartsWith("ClaudeSplit Desktop / ") && rule.Enabled && rule.Direction == 2 && rule.Action == 0 &&
+                        ((string?)rule.ApplicationName ?? "").Contains("claude", StringComparison.OrdinalIgnoreCase)) count++;
+                int profiles = policy.CurrentProfileTypes;
+                bool active = new[]{1,2,4}.Where(p => (profiles & p)!=0).All(p => (bool)policy.FirewallEnabled[p]);
+                return $"Брандмауэр активных профилей: {(active ? "включён" : "выключен")}. Правил блокировки для Claude: {count}. Это проверка настроек, без тестового соединения.";
+            });
+        } catch (Exception e) { GuardResult.Text=e.Message; }
+    }
+
     private Profile Draft() => new(saved.Enabled, ServerBox.Text?.Trim() ?? "",
         apps.Select(a => a.Path).ToArray(), (DomainBox.Text ?? "").Split(
-        ['\n','\r',',',';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+        ['\n','\r',',',';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Concat(Presets().Where(p => p.Box.IsChecked == true).SelectMany(p => p.Domains)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
 
     private void UpdateDraft() {
         var draft = Draft();
-        SaveButton.IsEnabled = draft.Server != saved.Server || !draft.Domains.SequenceEqual(saved.Domains)
+        SaveButton.IsEnabled = draft.Server != saved.Server || !draft.Domains.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(saved.Domains)
             || !draft.Apps.SequenceEqual(saved.Apps);
         Feedback.Text = SaveButton.IsEnabled ? "Есть несохранённые изменения" : "Изменения сохранены";
     }
@@ -129,7 +199,7 @@ public partial class MainWindow : Window
             var updated = candidate.Validate();
             Profile.Write(Profile.UserFile, JsonSerializer.Serialize(updated, Profile.Json), true);
             saved = updated;
-            if (normalizeEditor) DomainBox.Text = string.Join(Environment.NewLine, saved.Domains);
+            if (normalizeEditor) LoadDomains();
             UpdateDraft();
             UpdatePreview();
             Refresh();
