@@ -15,7 +15,6 @@ public sealed class TileField : Control
         GradientStops=new GradientStops {new(Color.Parse("#1C1321"),0),new(Color.Parse("#100A15"),1)}
     };
     private static readonly IBrush Side=Brush.Parse("#2B1728");
-    private static readonly IBrush Recess=Brush.Parse("#0C0810");
     private static readonly Pen Edge=new(Brush.Parse("#36243A"),1);
 
     private Window? owner;
@@ -23,34 +22,28 @@ public sealed class TileField : Control
     private Point pointer, light;
     private bool pointerInside, positioned;
     private TimeSpan previous, nextPaint;
-    private double lightAmount;
+    private double tiltAmount;
     private Color accent=Color.Parse("#F06B9B");
     private Size tileBounds;
     private (Point Center, Rect Bounds)[] tiles=[];
     private const double LightRadius = 345;
     private const int LightSteps = 24;
+    private const int ReflectionAngles = 12;
     private IBrush lamp = Brushes.Transparent;
     private Pen[] ambientEdges = [];
+    private Pen[] highlights = [];
     private Pen[] cornerGlow = [];
     private Pen[] cornerRim = [];
+    private IBrush[,] reflections = new IBrush[0,0];
 
     public void Attach(Window window) {
         owner=window;
         SetAccent(accent);
         window.PropertyChanged+=(_,e)=>{
-            if(e.Property!=Window.WindowStateProperty && e.Property!=IsVisibleProperty) return;
-            if(!window.IsVisible || window.WindowState==WindowState.Minimized) {
-                pointerInside=false;
-                lightAmount=0;
-                positioned=false;
-                nextPaint=default;
-                previous=default;
-                InvalidateVisual();
-            } else Schedule();
+            if(e.Property==Window.WindowStateProperty||e.Property==IsVisibleProperty) Schedule();
         };
         window.AddHandler(InputElement.PointerMovedEvent,(_,e)=>{
             pointer=e.GetPosition(this);
-            if(!pointerInside && lightAmount<.008) { light=pointer; positioned=true; }
             pointerInside=true;
             Schedule();
         },RoutingStrategies.Tunnel,true);
@@ -75,16 +68,32 @@ public sealed class TileField : Control
             }
         };
         ambientEdges = new Pen[LightSteps+1];
+        highlights = new Pen[LightSteps+1];
         cornerGlow = new Pen[LightSteps+1];
         cornerRim = new Pen[LightSteps+1];
+        reflections = new IBrush[LightSteps+1,ReflectionAngles];
         var rim = Color.Parse("#36243A");
         for (int level=0; level<=LightSteps; level++) {
             double strength=level/(double)LightSteps;
             ambientEdges[level]=new Pen(new SolidColorBrush(Blend(rim,accent,.31*strength)),1);
+            highlights[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(148*strength))),1.15);
             cornerGlow[level]=new Pen(new SolidColorBrush(Alpha(accent,(byte)(96*strength))),4.2,
                 lineCap:PenLineCap.Round);
             cornerRim[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(235*strength))),1.3,
                 lineCap:PenLineCap.Round);
+            for (int angle=0; angle<ReflectionAngles; angle++) {
+                double radians=angle*2*Math.PI/ReflectionAngles;
+                double x=Math.Cos(radians)*.5, y=Math.Sin(radians)*.5;
+                reflections[level,angle]=new LinearGradientBrush {
+                    StartPoint=new RelativePoint(.5+x,.5+y,RelativeUnit.Relative),
+                    EndPoint=new RelativePoint(.5-x,.5-y,RelativeUnit.Relative),
+                    GradientStops=new GradientStops {
+                        new(Alpha(warm,(byte)(43*strength)),0),
+                        new(Alpha(accent,(byte)(15*strength)),.30),
+                        new(Alpha(accent,0),.78)
+                    }
+                };
+            }
         }
         InvalidateVisual();
     }
@@ -110,16 +119,16 @@ public sealed class TileField : Control
         var elapsed=previous==default?.03:Math.Clamp((now-previous).TotalSeconds,.01,.065);
         previous=now;
         nextPaint=now+TimeSpan.FromMilliseconds(23);
-        var target=pointerInside ? pointer : light;
+        var target=pointerInside?pointer:new Point(Bounds.Width*.58,Bounds.Height*.44);
         var targetTilt=pointerInside?1.0:0.0;
         var easing=1-Math.Exp(-elapsed*15);
         if(!positioned) {light=target; positioned=true;}
         light=new Point(light.X+(target.X-light.X)*easing,light.Y+(target.Y-light.Y)*easing);
-        lightAmount+=(targetTilt-lightAmount)*easing;
+        tiltAmount+=(targetTilt-tiltAmount)*easing;
         var remaining=new Vector(target.X-light.X,target.Y-light.Y);
-        if(remaining.Length<.55 && Math.Abs(targetTilt-lightAmount)<.008) {
+        if(remaining.Length<.55 && Math.Abs(targetTilt-tiltAmount)<.008) {
             light=target;
-            lightAmount=targetTilt;
+            tiltAmount=targetTilt;
             previous=default;
             nextPaint=default;
             InvalidateVisual();
@@ -143,8 +152,8 @@ public sealed class TileField : Control
 
     private void DrawLitTile(DrawingContext context, Rect tile, Vector direction, double strength, int level)
     {
-        const double maxAngle = .74;
-        const double camera = 235;
+        const double maxAngle = .69;
+        const double camera = 250;
         const double depth = 7;
         var center = tile.Center;
         var distance = direction.Length;
@@ -156,32 +165,14 @@ public sealed class TileField : Control
         var halfWidth = tile.Width / 2;
         var halfHeight = tile.Height / 2;
 
-        Vector ProjectOffset(double x,double y,double z) {
+        Point Project(double x,double y,double z) {
             // Rotate the component along the cursor vector. The front normal
             // becomes (ux * sin, uy * sin, cos), aiming at the pointer in screen space.
             double along = x * ux + y * uy;
-            // Recover most of the projected width that rotation would otherwise
-            // take from the tile. The center and regular grid remain anchored.
-            double restoredAlong = along * (.08 + .92 / cos);
-            double offset = restoredAlong * cos - along + z * sin;
-            double raised = z * cos - restoredAlong * sin;
+            double offset = along * (cos - 1) + z * sin;
+            double raised = z * cos - along * sin;
             double perspective = camera / (camera - raised);
-            return new Vector((x+ux*offset)*perspective,(y+uy*offset)*perspective);
-        }
-        var topLeft = ProjectOffset(-halfWidth,-halfHeight,0);
-        var topRight = ProjectOffset(halfWidth,-halfHeight,0);
-        var bottomRight = ProjectOffset(halfWidth,halfHeight,0);
-        var bottomLeft = ProjectOffset(-halfWidth,halfHeight,0);
-        double widthEnvelope = Math.Max(Math.Max(Math.Abs(topLeft.X), Math.Abs(topRight.X)),
-            Math.Max(Math.Abs(bottomLeft.X), Math.Abs(bottomRight.X)));
-        double heightEnvelope = Math.Max(Math.Max(Math.Abs(topLeft.Y), Math.Abs(topRight.Y)),
-            Math.Max(Math.Abs(bottomLeft.Y), Math.Abs(bottomRight.Y)));
-        double scaleX = Math.Min(1, (halfWidth + .65) / widthEnvelope);
-        double scaleY = Math.Min(1, (halfHeight + .65) / heightEnvelope);
-
-        Point Project(double x,double y,double z) {
-            var warped = ProjectOffset(x,y,z);
-            return new Point(center.X+warped.X*scaleX,center.Y+warped.Y*scaleY);
+            return new Point(center.X+(x+ux*offset)*perspective,center.Y+(y+uy*offset)*perspective);
         }
         StreamGeometry FaceAt(double z) {
             var a=Project(-halfWidth,-halfHeight,z);
@@ -203,13 +194,22 @@ public sealed class TileField : Control
             return path;
         }
 
-        if (strength > .035) {
-            // The dark recess stays in its cell as the face turns above it.
-            context.DrawRectangle(Recess,null,tile,13,13);
-            context.DrawGeometry(Side,null,FaceAt(-depth));
-        }
+        if (strength > .035) context.DrawGeometry(Side,null,FaceAt(-depth));
         var surface=FaceAt(0);
         context.DrawGeometry(Face,ambientEdges[level],surface);
+
+        int angle=(int)Math.Round(Math.Atan2(direction.Y,direction.X)*ReflectionAngles/(2*Math.PI));
+        angle=(angle+ReflectionAngles)%ReflectionAngles;
+        context.DrawGeometry(reflections[level,angle],null,surface);
+
+        double towardX=Math.Abs(direction.X)/Math.Max(direction.Length,1);
+        double towardY=Math.Abs(direction.Y)/Math.Max(direction.Length,1);
+        double x = Math.CopySign(halfWidth-1.6,direction.X);
+        double y = Math.CopySign(halfHeight-1.6,direction.Y);
+        if (towardX > .22)
+            context.DrawLine(highlights[(int)Math.Round(level*towardX)],Project(x,-halfHeight*.69,0),Project(x,halfHeight*.69,0));
+        if (towardY > .22)
+            context.DrawLine(highlights[(int)Math.Round(level*towardY)],Project(-halfWidth*.75,y,0),Project(halfWidth*.75,y,0));
 
         if (level < 3) return;
         var lightCenter=center+direction;
@@ -247,22 +247,18 @@ public sealed class TileField : Control
         var size=Bounds.Size;
         if(size.Width<=0||size.Height<=0) return;
         CacheTiles(size);
-        double presence=moving && positioned ? lightAmount : 0;
-        var point=light;
+        var point=moving&&positioned?light:new Point(size.Width*.58,size.Height*.44);
         context.FillRectangle(Background,new Rect(size));
         using var clip=context.PushClip(new Rect(size));
-        if(presence>0) {
-            using var lampOpacity=context.PushOpacity(presence);
-            context.DrawEllipse(lamp,null,point,LightRadius,LightRadius);
-        }
+        context.DrawEllipse(lamp,null,point,LightRadius,LightRadius);
         foreach(var (center,tile) in tiles) {
             var direction=new Vector(point.X-center.X,point.Y-center.Y);
             double distance=direction.Length;
             double near=Math.Max(0,1-distance/LightRadius);
-            var intensity=presence*near*near*(3-2*near);
+            var intensity=near*near*(3-2*near);
             var level=(int)Math.Round(intensity*LightSteps);
             if (level>0 && ambientEdges.Length>level)
-                DrawLitTile(context,tile,direction,intensity,level);
+                DrawLitTile(context,tile,direction,moving ? tiltAmount*intensity : 0,level);
             else context.DrawRectangle(Face,Edge,tile,13,13);
         }
     }
