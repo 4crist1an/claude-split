@@ -20,7 +20,12 @@ internal sealed class WindowsGuard
             .Where(n => n.NetworkInterfaceType != NetworkInterfaceType.Loopback && n.Name != "ClaudeSplitTun")
             .Select(n => n.Name).OrderBy(s => s).ToArray();
         if (interfaces.Length == 0) throw new IOException("Нет сетевых интерфейсов.");
-        var apps = new HashSet<string>(profile.Apps, StringComparer.OrdinalIgnoreCase);
+        var apps = new HashSet<string>(profile.Apps.Where(path => {
+            var name = Path.GetFileName(path);
+            if (name.StartsWith("claude",StringComparison.OrdinalIgnoreCase)) return profile.ProtectClaude;
+            if (name.Equals("ChatGPT.exe",StringComparison.OrdinalIgnoreCase)) return profile.ProtectChat;
+            return true;
+        }), StringComparer.OrdinalIgnoreCase);
         var local = Directory.GetParent(Path.GetDirectoryName(profileFile)!)!.FullName;
         var roots = new List<string> { Path.Combine(local, "AnthropicClaude"), Path.Combine(local, "Programs", "Claude") };
         var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
@@ -29,6 +34,15 @@ internal sealed class WindowsGuard
         if (Directory.Exists(packages)) roots.AddRange(Directory.EnumerateDirectories(packages, "Claude_*"));
         var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 7,
             IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        if (profile.ProtectChat) {
+            var chatRoots = new List<string> { Path.Combine(local,"Programs","ChatGPT") };
+            if (Directory.Exists(packages))
+                foreach (var pattern in new[]{"OpenAI.ChatGPT*","OpenAI.Codex_*"})
+                    chatRoots.AddRange(Directory.EnumerateDirectories(packages,pattern));
+            foreach (var root in chatRoots.Where(Directory.Exists))
+                foreach (var exe in Directory.EnumerateFiles(root,"ChatGPT.exe",options)) apps.Add(exe);
+        }
+        if (profile.ProtectClaude)
         foreach (var root in roots.Where(Directory.Exists))
             foreach (var exe in Directory.EnumerateFiles(root, "*claude*.exe", options)) apps.Add(exe);
 

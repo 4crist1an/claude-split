@@ -39,6 +39,13 @@ public partial class MainWindow : Window
             Startup.IsChecked = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)?.GetValue("ClaudeSplit") != null;
             Startup.IsEnabled = Installer.Registered || Installer.Packaged;
         }
+        GuardOptions.IsVisible = OperatingSystem.IsWindows();
+        ClaudeGuard.IsChecked = saved.ProtectClaude;
+        ChatGuard.IsChecked = saved.ProtectChat;
+        ClaudeGuard.IsCheckedChanged += (_,_) => UpdateDraft();
+        ChatGuard.IsCheckedChanged += (_,_) => UpdateDraft();
+        if (OperatingSystem.IsWindows()) InspectGuard(null,new RoutedEventArgs());
+        UpdateDraft();
         timer.Tick += (_, _) => Refresh();
         timer.Start();
         Closed += (_, _) => timer.Stop();
@@ -152,24 +159,27 @@ public partial class MainWindow : Window
             GuardResult.Text = await Task.Run(() => {
                 if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
                 dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2",true)!)!;
-                int count = 0;
+                int count = 0, chat = 0;
                 foreach (dynamic rule in policy.Rules)
-                    if (((string)rule.Name).StartsWith("ClaudeSplit Desktop / ") && rule.Enabled && rule.Direction == 2 && rule.Action == 0 &&
-                        ((string?)rule.ApplicationName ?? "").Contains("claude", StringComparison.OrdinalIgnoreCase)) count++;
+                    if (((string)rule.Name).StartsWith("ClaudeSplit Desktop / ") && rule.Enabled && rule.Direction == 2 && rule.Action == 0) {
+                        string file = Path.GetFileName((string?)rule.ApplicationName ?? "");
+                        if (file.Contains("claude",StringComparison.OrdinalIgnoreCase)) count++;
+                        if (file.Equals("ChatGPT.exe",StringComparison.OrdinalIgnoreCase)) chat++;
+                    }
                 int profiles = policy.CurrentProfileTypes;
                 bool active = new[]{1,2,4}.Where(p => (profiles & p)!=0).All(p => (bool)policy.FirewallEnabled[p]);
-                return $"Брандмауэр активных профилей: {(active ? "включён" : "выключен")}. Правил блокировки для Claude: {count}. Это проверка настроек, без тестового соединения.";
+                return $"Брандмауэр активных профилей: {(active ? "включён" : "выключен")}. Правил блокировки Claude: {count}, ChatGPT: {chat}. Это проверка настроек, без тестового соединения.";
             });
         } catch (Exception e) { GuardResult.Text=e.Message; }
     }
 
     private Profile Draft() => new(saved.Enabled, ServerBox.Text?.Trim() ?? "",
         apps.Select(a => a.Path).ToArray(), (DomainBox.Text ?? "").Split(
-        ['\n','\r',',',';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Concat(Presets().Where(p => p.Box.IsChecked == true).SelectMany(p => p.Domains)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        ['\n','\r',',',';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Concat(Presets().Where(p => p.Box.IsChecked == true).SelectMany(p => p.Domains)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()) { ProtectClaude = ClaudeGuard.IsChecked == true, ProtectChat = ChatGuard.IsChecked == true };
 
     private void UpdateDraft() {
         var draft = Draft();
-        SaveButton.IsEnabled = draft.Server != saved.Server || !draft.Domains.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(saved.Domains)
+        SaveButton.IsEnabled = draft.ProtectClaude != saved.ProtectClaude || draft.ProtectChat != saved.ProtectChat || draft.Server != saved.Server || !draft.Domains.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(saved.Domains)
             || !draft.Apps.SequenceEqual(saved.Apps);
         Feedback.Text = SaveButton.IsEnabled ? "Есть несохранённые изменения" : "Изменения сохранены";
     }

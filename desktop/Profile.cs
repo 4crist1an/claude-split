@@ -9,6 +9,8 @@ namespace ClaudeSplit;
 
 public sealed record Profile(bool Enabled, string Server, string[] Apps, string[] Domains)
 {
+    public bool ProtectClaude { get; init; } = true;
+    public bool ProtectChat { get; init; }
     public static Profile Initial => new(false, "socks5://127.0.0.1:10808", [],
         ["claude.ai", "anthropic.com"]);
     public static string UserFile => Path.Combine(OperatingSystem.IsMacOS() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClaudeSplitDesktop", "profile.json");

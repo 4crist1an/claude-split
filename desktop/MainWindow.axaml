@@ -56,9 +56,10 @@
         <TextBlock Classes="detail" Text="Вставьте ссылку VLESS TCP / Reality или SOCKS5. Для локального Xray используйте SOCKS5 на порту 10808."/>
         <Separator/><CheckBox Name="Startup" Content="Открывать в трее при входе в Windows" Click="StartupClick"/>
       </StackPanel></ScrollViewer></TabItem>
-      <TabItem Header="Защита Claude"><ScrollViewer><StackPanel Margin="20,14" Spacing="12">
-<TextBlock Text="Защита Claude Desktop" FontSize="22" FontWeight="SemiBold"/>
+      <TabItem Header="Защита приложений"><ScrollViewer><StackPanel Margin="20,14" Spacing="12">
+<TextBlock Text="Блокировка прямого выхода" FontSize="22" FontWeight="SemiBold"/>
 <TextBlock Name="ProtectionNote" Classes="detail"/>
+<StackPanel Name="GuardOptions" Spacing="4"><CheckBox Name="ClaudeGuard" Content="Claude Desktop"/><CheckBox Name="ChatGuard" Content="ChatGPT Desktop"/></StackPanel>
 <Button Content="Проверить брандмауэр" Click="InspectGuard"/>
 <TextBlock Name="GuardResult" TextWrapping="Wrap"/>
 </StackPanel></ScrollViewer></TabItem>

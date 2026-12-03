@@ -64,6 +64,7 @@ internal static class Routing
         Add("process_path_regex", profile.Apps.Select(Pattern).ToArray());
         if (OperatingSystem.IsWindows()) Add("process_name", ["Claude.exe", "claude.exe"]);
         else Add("process_path_regex", [@"/Claude\.app/Contents/"]);
+        if (OperatingSystem.IsWindows() && profile.ProtectChat) Add("process_name", ["ChatGPT.exe"]);
         Add("domain_suffix", profile.Domains);
         var dnsRules = new List<object>();
         if (profile.Domains.Length > 0)
