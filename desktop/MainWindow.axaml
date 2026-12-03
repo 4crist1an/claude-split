@@ -1,43 +1,71 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="ClaudeSplit.MainWindow" Title="Claude Split" Width="720" Height="620"
-        MinWidth="490" MinHeight="475" Background="#121820" WindowStartupLocation="CenterScreen">
+        x:Class="ClaudeSplit.MainWindow" Title="Claude Split" Width="776" Height="620"
+        MinWidth="590" MinHeight="510" Background="#11171C" WindowStartupLocation="CenterScreen">
   <Window.Styles>
     <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
-    <Style Selector="Button"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,8"/></Style>
-    <Style Selector="Button.primary"><Setter Property="Background" Value="#80E8CA"/><Setter Property="Foreground" Value="#102923"/></Style>
+    <Style Selector="TextBlock.detail"><Setter Property="Foreground" Value="#ADC1C3"/><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="Button"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,9"/></Style>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="#91ECD5"/><Setter Property="Foreground" Value="#112A25"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBox"><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="12,9"/></Style>
   </Window.Styles>
-  <Grid Margin="26" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="16">
-    <TextBlock Text="Claude Split" FontSize="29" FontWeight="SemiBold"/>
-    <Border Grid.Row="1" Padding="16" CornerRadius="12" Background="#202E39">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
-        <StackPanel Spacing="4"><TextBlock Text="Раздельный туннель" FontSize="19" FontWeight="SemiBold"/>
-          <TextBlock Name="State" Foreground="#B7D1DC" Text="Проверка службы…"/></StackPanel>
+  <Grid Margin="24,18" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
+    <StackPanel Orientation="Horizontal" Spacing="10">
+      <Image Source="/icon.png" Width="34" Height="34"/>
+      <TextBlock Text="Claude Split" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    </StackPanel>
+    <Border Grid.Row="1" Padding="18" CornerRadius="14" BorderBrush="#304F4C" BorderThickness="1">
+      <Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#15342F" Offset="0"/><GradientStop Color="#1D292F" Offset="1"/>
+      </LinearGradientBrush></Border.Background>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="5">
+          <TextBlock Name="ConnectionTitle" FontSize="21" FontWeight="SemiBold"/>
+          <TextBlock Name="State" Classes="detail"/>
+          <TextBlock Name="Endpoint" Classes="detail"/>
+        </StackPanel>
         <Button Name="Toggle" Grid.Column="1" Classes="primary" VerticalAlignment="Center" Click="ToggleClick"/>
       </Grid>
     </Border>
     <TabControl Grid.Row="2">
-      <TabItem Header="Приложения"><Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,14,0,0">
-        <TextBlock Text="Claude Desktop включён в правила по умолчанию. Добавьте другие приложения, которым нужен VPN."/>
-        <ListBox Grid.Row="1" Name="AppsList"/>
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
-          <Button Content="Выбрать приложение…" Click="PickApp"/>
-          <Button Content="Убрать" Click="RemoveApp"/>
+      <TabItem Header="Приложения"><Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Margin="0,12,0,0">
+        <TextBlock Text="Приложения через VPN" FontSize="19" FontWeight="SemiBold"/>
+        <Border Grid.Row="1" Background="#20302F" CornerRadius="8" Padding="12,8">
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Claude Desktop"/><TextBlock Grid.Column="1" Classes="detail" Text="Встроенное правило"/></Grid>
+        </Border>
+        <ListBox Grid.Row="2" Name="AppsList" SelectionChanged="AppSelectionChanged">
+          <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="2,3" Spacing="2">
+            <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding Path}" Classes="detail"/>
+          </StackPanel></DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8">
+          <Button Content="Добавить приложение…" Click="PickApp"/>
+          <Button Name="RemoveButton" Content="Убрать" IsEnabled="False" Click="RemoveApp"/>
         </StackPanel>
       </Grid></TabItem>
-      <TabItem Header="Домены"><Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="0,14,0,0">
-        <TextBlock Text="По одному домену на строку. Правило распространяется на поддомены во всех приложениях."/>
-        <TextBox Grid.Row="1" Name="DomainBox" AcceptsReturn="True" TextWrapping="Wrap" Watermark="example.com"/>
+      <TabItem Header="Домены"><Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="0,12,0,0">
+        <TextBlock Text="Домены через VPN" FontSize="19" FontWeight="SemiBold"/>
+        <TextBlock Grid.Row="1" Classes="detail" Text="Введите по одному домену на строку. Поддомены включаются автоматически."/>
+        <TextBox Grid.Row="2" Name="DomainBox" AcceptsReturn="True" TextWrapping="Wrap" Watermark="example.com"/>
       </Grid></TabItem>
-      <TabItem Header="Сервер"><StackPanel Margin="0,14,0,0" Spacing="10">
-        <TextBlock Text="Адрес сервера" FontWeight="SemiBold"/>
+      <TabItem Header="Сервер"><ScrollViewer><StackPanel Margin="0,12,0,0" Spacing="10">
+        <TextBlock Text="Адрес сервера" FontWeight="SemiBold" FontSize="19"/>
         <TextBox Name="ServerBox" PasswordChar="●" Watermark="socks5://127.0.0.1:10808"/>
-        <TextBlock Text="Вставьте ссылку VLESS TCP / Reality или SOCKS5. Для работающего Xray можно оставить локальный SOCKS5 на порту 10808."/>
-        <TextBlock Text="Блокировка при выключенном VPN действует, пока запущена системная служба." Foreground="#E7C688"/>
-      </StackPanel></TabItem>
+        <TextBlock Classes="detail" Text="Вставьте ссылку VLESS TCP / Reality или SOCKS5. Для локального Xray используйте SOCKS5 на порту 10808."/>
+        <TextBlock Name="ProtectionNote" Foreground="#E6CB93"/>
+      </StackPanel></ScrollViewer></TabItem>
+      <TabItem Header="Проверка"><ScrollViewer><StackPanel Margin="0,12,0,0" Spacing="10">
+        <TextBlock Text="Куда пойдёт запрос?" FontSize="19" FontWeight="SemiBold"/>
+        <TextBlock Classes="detail" Text="Прогноз для обычного браузера по сохранённым правилам. Если сам браузер добавлен в VPN, действует правило приложения."/>
+        <TextBox Name="Lookup" Watermark="Домен или ссылка" MaxLength="2048"/>
+        <Border Name="PreviewPanel" Background="#202D34" CornerRadius="8" Padding="12" IsVisible="False">
+          <StackPanel Spacing="4"><TextBlock Name="PreviewTitle" FontWeight="SemiBold"/><TextBlock Name="PreviewDetail" Classes="detail"/></StackPanel>
+        </Border>
+      </StackPanel></ScrollViewer></TabItem>
     </TabControl>
-    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-      <TextBlock Name="Feedback" VerticalAlignment="Center" Foreground="#E7C688"/>
-      <Button Grid.Column="1" Content="Сохранить правила" Click="SaveClick"/>
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <TextBlock Name="Feedback" VerticalAlignment="Center" Classes="detail"/>
+      <Button Name="SaveButton" Grid.Column="1" Content="Сохранить изменения" Click="SaveClick"/>
     </Grid>
   </Grid>
 </Window>

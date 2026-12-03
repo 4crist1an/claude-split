@@ -7,10 +7,12 @@ using System.Text.Json;
 
 namespace ClaudeSplit;
 
+public sealed record AppEntry(string Path) { public string Name => System.IO.Path.GetFileNameWithoutExtension(Path); }
+
 public partial class MainWindow : Window
 {
     private Profile saved = Profile.Initial;
-    private readonly ObservableCollection<string> apps = [];
+    private readonly ObservableCollection<AppEntry> apps = [];
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
     public MainWindow() {
         InitializeComponent();
@@ -18,23 +20,40 @@ public partial class MainWindow : Window
             if (File.Exists(Profile.UserFile)) saved = Profile.Read(Profile.UserFile);
             else Profile.Write(Profile.UserFile, JsonSerializer.Serialize(saved, Profile.Json), true);
         } catch (Exception e) { Feedback.Text = "Ошибка чтения профиля: " + e.Message; }
-        foreach (var app in saved.Apps) apps.Add(app);
+        foreach (var app in saved.Apps) apps.Add(new(app));
         AppsList.ItemsSource = apps;
         ServerBox.Text = saved.Server;
         DomainBox.Text = string.Join(Environment.NewLine, saved.Domains);
         Refresh();
+        ProtectionNote.Text = OperatingSystem.IsMacOS()
+            ? "На Mac блокировка действует, пока работает служба. При её перезапуске возможен прямой выход."
+            : "Служба создаёт правила брандмауэра для обнаруженных файлов Claude и выбранных приложений.";
+        DomainBox.TextChanged += (_, _) => UpdateDraft();
+        ServerBox.TextChanged += (_, _) => UpdateDraft();
+        apps.CollectionChanged += (_, _) => UpdateDraft();
+        Lookup.TextChanged += (_, _) => UpdatePreview();
+        UpdateDraft();
         timer.Tick += (_, _) => Refresh();
         timer.Start();
         Closed += (_, _) => timer.Stop();
     }
     private void Refresh() {
+        ConnectionTitle.Text = "Состояние неизвестно";
+        var server = new Uri(saved.Server);
+        Endpoint.Text = $"{server.Scheme.ToUpperInvariant()}   ·   {server.Host}:{server.Port}";
         Toggle.Content = saved.Enabled ? "Выключить VPN" : "Включить VPN";
         try {
             var status = JsonSerializer.Deserialize<EngineStatus>(File.ReadAllText(Engine.StatusFile));
             if (status == null || DateTimeOffset.UtcNow - status.Time > TimeSpan.FromSeconds(12))
                 State.Text = "Нет связи со службой · защита не подтверждена";
             else if (status.Revision is null) State.Text = status.Message;
-            else State.Text = status.Revision == saved.Revision ? status.Message : "Ожидаю применения профиля…";
+            else if (status.Revision != saved.Revision) {
+                ConnectionTitle.Text = "Применение правил";
+                State.Text = "Служба загружает сохранённый профиль";
+            } else {
+                ConnectionTitle.Text = saved.Enabled ? "Маршрутизация через VPN" : "VPN выключен";
+                State.Text = status.Message;
+            }
         } catch (IOException) { State.Text = "Служба недоступна · защита не подтверждена"; }
           catch (Exception) { State.Text = "Не удалось прочитать состояние службы"; }
     }
@@ -48,24 +67,55 @@ public partial class MainWindow : Window
             });
             foreach (var file in files) {
                 var path = file.TryGetLocalPath()?.TrimEnd(Path.DirectorySeparatorChar);
-                if (path != null && !apps.Contains(path)) apps.Add(path);
+                if (path != null && !apps.Contains(new AppEntry(path))) apps.Add(new(path));
             }
         } catch (Exception e) { Feedback.Text = e.Message; }
     }
     private void RemoveApp(object? sender, RoutedEventArgs args) {
-        if (AppsList.SelectedItem is string path) apps.Remove(path);
+        if (AppsList.SelectedItem is AppEntry entry) apps.Remove(entry);
     }
-    private void SaveClick(object? sender, RoutedEventArgs args) => Save(saved.Enabled);
-    private void ToggleClick(object? sender, RoutedEventArgs args) => Save(!saved.Enabled);
-    private void Save(bool enabled) {
+    private void AppSelectionChanged(object? sender, SelectionChangedEventArgs args) =>
+        RemoveButton.IsEnabled = AppsList.SelectedItem is AppEntry;
+
+    private Profile Draft() => new(saved.Enabled, ServerBox.Text?.Trim() ?? "",
+        apps.Select(a => a.Path).ToArray(), (DomainBox.Text ?? "").Split(
+        ['\n','\r',',',';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+
+    private void UpdateDraft() {
+        var draft = Draft();
+        SaveButton.IsEnabled = draft.Server != saved.Server || !draft.Domains.SequenceEqual(saved.Domains)
+            || !draft.Apps.SequenceEqual(saved.Apps);
+        Feedback.Text = SaveButton.IsEnabled ? "Есть несохранённые изменения" : "Изменения сохранены";
+    }
+
+    private void UpdatePreview() {
+        var input = Lookup.Text?.Trim() ?? "";
+        PreviewPanel.IsVisible = input.Length > 0;
+        if (!PreviewPanel.IsVisible) return;
         try {
-            var updated = new Profile(enabled, ServerBox.Text?.Trim() ?? "", apps.ToArray(),
-                (DomainBox.Text ?? "").Split(['\n','\r',',',';'], StringSplitOptions.TrimEntries |
-                StringSplitOptions.RemoveEmptyEntries)).Validate();
+            if (Uri.TryCreate(input, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
+                input = url.IdnHost;
+            var host = Profile.Domain(input);
+            var match = saved.Domains.Where(d => host == d || host.EndsWith("." + d, StringComparison.Ordinal))
+                .OrderByDescending(d => d.Length).FirstOrDefault();
+            PreviewTitle.Text = match == null ? "Напрямую" : saved.Enabled ? "Через VPN" : "Блокировка при работающей службе";
+            PreviewDetail.Text = match == null ? "Для этого домена нет отдельного правила." : $"Совпало правило для {match}";
+        } catch (Exception e) when (e is FormatException or ArgumentException) {
+            PreviewTitle.Text = "Проверьте адрес";
+            PreviewDetail.Text = "Введите домен или полную ссылку HTTP(S).";
+        }
+    }
+
+    private void SaveClick(object? sender, RoutedEventArgs args) => Save(Draft(), true);
+    private void ToggleClick(object? sender, RoutedEventArgs args) => Save(saved with { Enabled = !saved.Enabled }, false);
+    private void Save(Profile candidate, bool normalizeEditor) {
+        try {
+            var updated = candidate.Validate();
             Profile.Write(Profile.UserFile, JsonSerializer.Serialize(updated, Profile.Json), true);
             saved = updated;
-            DomainBox.Text = string.Join(Environment.NewLine, saved.Domains);
-            Feedback.Text = "Профиль сохранён";
+            if (normalizeEditor) DomainBox.Text = string.Join(Environment.NewLine, saved.Domains);
+            UpdateDraft();
+            UpdatePreview();
             Refresh();
         } catch (Exception e) { Feedback.Text = e.Message; }
     }
