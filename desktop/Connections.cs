@@ -29,6 +29,10 @@ internal sealed record Catalog(List<Subscription> Subscriptions,List<Node> Nodes
             ? (uri.Fragment.Length>1 ? Uri.UnescapeDataString(uri.Fragment[1..]) : $"{uri.Host}:{uri.Port}")
             : name,address,group);
     }
+    public static bool IsNotice(string name) =>
+        System.Text.RegularExpressions.Regex.IsMatch(name,
+            @"(?i)\b(t\.me/|shuka\.site|перейдите|приложение\s+скоро|используйте\s+бота|не\s+поддерживается|ссылка\s+на\s+бота)");
+
     public static async Task<Node[]> Fetch(Subscription sub) {
         using var web=new HttpClient { Timeout=TimeSpan.FromSeconds(25) };
         web.DefaultRequestHeaders.UserAgent.ParseAdd("v2rayN/6.31");
@@ -48,7 +52,7 @@ internal sealed record Catalog(List<Subscription> Subscriptions,List<Node> Nodes
             try {
                 var node=Parse(line,sub.Name);
                 var uri=new Uri(line);
-                if(seen.Add($"{node.Name}|{uri.Host}:{uri.Port}")) result.Add(node);
+                if(!IsNotice(node.Name)&&seen.Add($"{node.Name}|{uri.Host}:{uri.Port}")) result.Add(node);
             } catch(FormatException) { }
         }
         if(result.Count==0) throw new FormatException("В подписке нет поддерживаемых узлов VLESS TCP или WS.");

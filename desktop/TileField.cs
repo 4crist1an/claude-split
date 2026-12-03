@@ -1,49 +1,60 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 
 namespace ClaudeSplit;
 
 public sealed class TileField : Control
 {
-    private static readonly IBrush Face = new LinearGradientBrush {
-        StartPoint = new RelativePoint(0,0,RelativeUnit.Relative),
-        EndPoint = new RelativePoint(0,1,RelativeUnit.Relative),
-        GradientStops = new GradientStops { new(Color.Parse("#121119"),0),new(Color.Parse("#08080D"),1) }
+    private static readonly IBrush Background=Brush.Parse("#08060C");
+    private static readonly IBrush Face=new LinearGradientBrush {
+        StartPoint=new(0,0,RelativeUnit.Relative),
+        EndPoint=new(0,1,RelativeUnit.Relative),
+        GradientStops=new GradientStops {new(Color.Parse("#1C1321"),0),new(Color.Parse("#100A15"),1)}
     };
-    private static readonly Pen Edge = new(Brush.Parse("#201C2A"),1);
-    private static readonly IBrush Background = Brush.Parse("#07070A");
+    private static readonly Pen Edge=new(Brush.Parse("#36243A"),1);
+
     private Window? owner;
-    private readonly Avalonia.Threading.DispatcherTimer tick = new() { Interval=TimeSpan.FromMilliseconds(210) };
     private bool moving=true, queued;
-    private TimeSpan last, origin;
-    private Point cursor=new(-1000,-1000), drift;
+    private Point pointer, light;
+    private bool pointerInside, positioned;
+    private TimeSpan previous, nextPaint;
+    private double phase;
+    private Color accent=Color.Parse("#F06B9B");
+    private Size tileBounds;
+    private (Point Center, Rect Bounds)[] tiles=[];
+    private (IBrush Halo,IBrush Rim)[] palette=[];
+
     public void Attach(Window window) {
         owner=window;
-        tick.Tick += (_,_) => Schedule();
-        window.PropertyChanged += (_,e) => {
-            if(e.Property==Window.WindowStateProperty||e.Property==IsVisibleProperty) SyncClock();
+        SetAccent(accent);
+        window.PropertyChanged+=(_,e)=>{
+            if(e.Property==Window.WindowStateProperty||e.Property==IsVisibleProperty) Schedule();
         };
-        window.AddHandler(InputElement.PointerMovedEvent,(_,e) => {
-            if(e.Source is TileField) cursor=e.GetPosition(this);
-            else cursor=new(-1000,-1000);
-        },RoutingStrategies.Tunnel);
-        window.PointerExited += (_,_) => cursor=new(-1000,-1000);
-        SyncClock();
+        window.AddHandler(InputElement.PointerMovedEvent,(_,e)=>{
+            pointer=e.GetPosition(this);
+            pointerInside=true;
+        },RoutingStrategies.Tunnel,true);
+        window.PointerExited+=(_,_)=>pointerInside=false;
+        Schedule();
     }
+
+    public void SetAccent(Color color) {
+        accent=color;
+        palette=Enumerable.Range(0,33).Select(i=>(
+            (IBrush)new SolidColorBrush(Color.FromArgb((byte)(i*2),accent.R,accent.G,accent.B)),
+            (IBrush)new SolidColorBrush(Color.FromArgb((byte)(i*5),accent.R,accent.G,accent.B)))).ToArray();
+        InvalidateVisual();
+    }
+
     public void SetAnimation(bool value) {
         moving=value;
-        if(!moving) { drift=default; last=default; }
+        previous=default;
+        nextPaint=default;
         InvalidateVisual();
-        SyncClock();
-    }
-    private void SyncClock() {
-        if(moving && owner is {IsVisible:true,WindowState:not WindowState.Minimized}) {
-            tick.Start();
-            Schedule();
-        } else tick.Stop();
+        Schedule();
     }
 
     private void Schedule() {
@@ -51,47 +62,59 @@ public sealed class TileField : Control
         queued=true;
         owner.RequestAnimationFrame(Frame);
     }
-    private void Frame(TimeSpan time) {
+
+    private void Frame(TimeSpan now) {
         queued=false;
         if(!moving||owner is not {IsVisible:true,WindowState:not WindowState.Minimized}) return;
-        if(time-last>=TimeSpan.FromMilliseconds(90)) {
-            if(origin==default) origin=time;
-            last=time;
-            var target=cursor.X<0 ? new Point(Math.Sin((time-origin).TotalSeconds*.31)*8,0)
-                : new Point((cursor.X/Math.Max(1,Bounds.Width)-.5)*24,(cursor.Y/Math.Max(1,Bounds.Height)-.5)*24);
-            drift=new Point(drift.X+(target.X-drift.X)*.06,drift.Y+(target.Y-drift.Y)*.06);
+        if(now>=nextPaint) {
+            var elapsed=previous==default?0.03:Math.Clamp((now-previous).TotalSeconds,0,.065);
+            previous=now;
+            nextPaint=now+TimeSpan.FromMilliseconds(23);
+            phase+=elapsed;
+            var target=pointerInside?pointer:new Point(Bounds.Width*(.48+.23*Math.Sin(phase*.53)),
+                Bounds.Height*(.46+.19*Math.Cos(phase*.57)));
+            if(!positioned) {light=target; positioned=true;}
+            var easing=1-Math.Exp(-elapsed*12);
+            light=new Point(light.X+(target.X-light.X)*easing,light.Y+(target.Y-light.Y)*easing);
             InvalidateVisual();
         }
+        Schedule();
     }
-    public override void Render(DrawingContext context) {
-        var width=Bounds.Width;
-        var height=Bounds.Height;
-        if(width<=0||height<=0) return;
-        context.FillRectangle(Background,new Rect(Bounds.Size));
-        using var clip=context.PushClip(new Rect(Bounds.Size));
-        double t=(last-origin).TotalSeconds;
-        double sweeper=(width+height*.46+320)*Math.Min(1,(t+2.8)%11/9)-190;
-        double pitch=Math.Max(84,width/12);
-        using var transform=context.PushTransform(Matrix.CreateRotation(-.034)*Matrix.CreateTranslation(drift.X,drift.Y));
-        for(int y=-1;y<height/(pitch*.83)+1;y++) {
-            for(int x=-1;x<width/pitch+2;x++) {
-                var center=new Point(x*pitch+pitch*.5,y*pitch*.83+pitch*.4);
-                double distance=Math.Abs(center.X+center.Y*.46-sweeper);
-                double glow=moving ? Math.Max(0,1-distance/160) : .10;
-                if(moving && cursor.X>=0) {
-                    double d=Math.Sqrt(Math.Pow(center.X-cursor.X,2)+Math.Pow(center.Y-cursor.Y,2));
-                    glow=Math.Max(glow,Math.Max(0,1-d/240));
-                }
-                double edgeScale=1-.1*Math.Min(1,Math.Abs(center.X-width/2)/(width/2));
-                double w=(pitch-8)*edgeScale, h=pitch*.83-8;
-                var tile=new Rect(center.X-w/2,center.Y-h/2,w,h);
-                if(glow>.05) {
-                    byte opacity=(byte)(glow*82);
-                    context.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)(opacity/3),220,25,83)),null,tile.Inflate(6),18,18);
-                    context.DrawRectangle(new SolidColorBrush(Color.FromArgb(opacity,243,36,94)),null,tile.Inflate(2),15,15);
-                }
-                context.DrawRectangle(Face,Edge,tile,13,13);
+
+    private void CacheTiles(Size size) {
+        if(tileBounds==size) return;
+        tileBounds=size;
+        double pitch=Math.Max(92,size.Width/11);
+        var list=new List<(Point,Rect)>();
+        for(double y=-pitch;y<size.Height+pitch;y+=pitch*.78)
+            for(double x=-pitch;x<size.Width+pitch;x+=pitch) {
+                var rect=new Rect(x,y,pitch-8,pitch*.78-8);
+                list.Add((rect.Center,rect));
             }
+        tiles=list.ToArray();
+    }
+
+    public override void Render(DrawingContext context) {
+        var size=Bounds.Size;
+        if(size.Width<=0||size.Height<=0) return;
+        CacheTiles(size);
+        var point=moving&&positioned?light:new Point(size.Width*.58,size.Height*.44);
+        var dx=moving?((point.X/size.Width)-.5)*12:0;
+        var dy=moving?((point.Y/size.Height)-.5)*9:0;
+        context.FillRectangle(Background,new Rect(size));
+        using var clip=context.PushClip(new Rect(size));
+        using var tilt=context.PushTransform(Matrix.CreateRotation(-.025)*Matrix.CreateTranslation(dx,dy));
+        foreach(var (center,tile) in tiles) {
+            var delta=center-point;
+            double distance=Math.Sqrt(delta.X*delta.X+delta.Y*delta.Y);
+            double intensity=Math.Max(0,1-distance/345);
+            int level=(int)(intensity*32);
+            if(level>0&&palette.Length>level) {
+                context.DrawRectangle(palette[level].Halo,null,tile.Inflate(7),19,19);
+                context.DrawRectangle(palette[level].Rim,null,tile.Inflate(2),15,15);
+            }
+            double lift=moving?intensity*6:0;
+            context.DrawRectangle(Face,Edge,tile.Translate(new Vector(lift*.25,-lift)),13,13);
         }
     }
 }

@@ -15,14 +15,20 @@ public partial class MainWindow
     private void InitFeatures() {
         try { catalog=Catalog.Load(); } catch (Exception) { NodesStatus.Text="Не удалось открыть локальный каталог."; }
         Tiles.Attach(this);
+        SelectPage(0);
+        SelectSettings(SettingsNetwork,new RoutedEventArgs());
+        if(File.Exists(AccentFile) && int.TryParse(File.ReadAllText(AccentFile),out int index) && index>=0 && index<Accents.Length)
+            AccentPicker.SelectedIndex=index;
+        else AccentPicker.SelectedIndex=0;
+        appearanceLoaded=true;
         KeyDown+=(_,e)=>{
             if(e.Key==Avalonia.Input.Key.F5) InspectGuard(null,new RoutedEventArgs());
             if(e.KeyModifiers==(Avalonia.Input.KeyModifiers.Control|Avalonia.Input.KeyModifiers.Shift)
                 &&e.Key==Avalonia.Input.Key.V&&Toggle.IsVisible) ToggleClick(null,new RoutedEventArgs());
             if(e.KeyModifiers==Avalonia.Input.KeyModifiers.Control && e.Key is >= Avalonia.Input.Key.D1 and <= Avalonia.Input.Key.D4) {
-                Pages.SelectedIndex=e.Key switch {
+                SelectPage(e.Key switch {
                     Avalonia.Input.Key.D1=>0,Avalonia.Input.Key.D2=>4,Avalonia.Input.Key.D3=>5,_=>3
-                };
+                });
                 e.Handled=true;
             }
         };
@@ -34,15 +40,85 @@ public partial class MainWindow
         CliProxy.IsCheckedChanged+=(_,_)=>UpdateDraft();
         ReloadNodes();
         ReloadZapret();
-        if(!File.Exists(Path.Combine(Profile.Folder,"wizard-complete"))) Wizard.IsVisible=true;
+        Wizard.IsVisible=!Installer.Registered && !File.Exists(Path.Combine(Profile.Folder,"wizard-complete"));
     }
+    private readonly Dictionary<string,string> latencies = new(StringComparer.Ordinal);
+    private ConnectionRow[] connectionRows = [];
+    private IEnumerable<ConnectionRow> ServerRows => connectionRows.SelectMany(group => group.Children ?? []);
+
     private void ReloadNodes() {
-        var selected=NodeList.SelectedItem as Node;
-        NodeList.ItemsSource=catalog.Nodes.OrderBy(n=>n.Group!="Вручную").ThenBy(n=>n.Group).ToArray();
-        NodeList.SelectedItem=catalog.Nodes.FirstOrDefault(n=>n.Address==(selected?.Address??saved.Server));
-        SubscriptionList.ItemsSource=catalog.Subscriptions.Select(s=>s.Name).ToArray();
-        if(SubscriptionList.ItemCount>0) SubscriptionList.SelectedIndex=0;
+        var selected=NodeList.SelectedItem as ConnectionRow;
+        ConnectionRow Row(Node node) {
+            var row=new ConnectionRow(node.Name,node);
+            if(latencies.TryGetValue(node.Address,out var ping)) row.Latency=ping;
+            return row;
+        }
+        var groups=new List<ConnectionRow>();
+        foreach(var sub in catalog.Subscriptions) {
+            var rows=catalog.Nodes.Where(n=>n.Group==sub.Name && !Catalog.IsNotice(n.Name)).Select(Row).ToArray();
+            groups.Add(new ConnectionRow(sub.Name,subscription:sub,children:rows));
+        }
+        var manual=catalog.Nodes.Where(n=>catalog.Subscriptions.All(s=>s.Name!=n.Group) && !Catalog.IsNotice(n.Name))
+            .DistinctBy(n=>n.Address).ToArray();
+        foreach(var group in manual.GroupBy(n=>n.Group!="Вручную" && new Uri(n.Address).Scheme=="vless" ? "Перенесённые серверы" : new Uri(n.Address).Scheme=="vless" ? "Ручные VLESS" : "Прокси"))
+            groups.Add(new ConnectionRow(group.Key,children:group.Select(Row).ToArray()));
+        connectionRows=groups.ToArray();
+        NodeList.ItemsSource=connectionRows;
+        NodeList.SelectedItem=selected?.Subscription is { } subSelected
+            ? connectionRows.FirstOrDefault(row=>row.Subscription==subSelected)
+            : ServerRows.FirstOrDefault(row=>row.Node?.Address==(selected?.Node?.Address??saved.Server));
+        ConnectionSelection(null,null);
     }
+
+    private void ConnectionSelection(object? sender, SelectionChangedEventArgs? e) {
+        var row=NodeList.SelectedItem as ConnectionRow;
+        ChooseNode.IsVisible=row?.IsNode==true;
+        RemoveNode.IsVisible=row?.Node is { } node && catalog.Subscriptions.All(s=>s.Name!=node.Group);
+        RefreshSub.IsVisible=RemoveSub.IsVisible=row?.Subscription!=null;
+    }
+
+    private Button[] NavButtons => [NavVpn,NavApps,NavDomains,NavSettings,NavGuard,NavZapret,NavCheck];
+    private void Navigate(object? sender,RoutedEventArgs e) {
+        if(sender is Button button) SelectPage(Array.IndexOf(NavButtons,button));
+    }
+    private void SelectPage(int index) {
+        if(index<0) return;
+        Control[] pages=[PageVpn,PageApps,PageDomains,PageSettings,PageGuard,ZapretTab,PageCheck];
+        for(int i=0;i<pages.Length;i++) pages[i].IsVisible=i==index && (i!=5 || OperatingSystem.IsWindows());
+        var buttons=NavButtons;
+        for(int i=0;i<buttons.Length;i++) MarkSelected(buttons[i],i==index);
+    }
+
+    private void SelectSettings(object? sender,RoutedEventArgs e) {
+        Button[] buttons=[SettingsNetwork,SettingsAppearance,SettingsData];
+        Border[] pages=[SettingsNetworkPage,SettingsAppearancePage,SettingsDataPage];
+        for(int i=0;i<buttons.Length;i++) {
+            bool selected=buttons[i]==sender;
+            MarkSelected(buttons[i],selected);
+            pages[i].IsVisible=selected;
+        }
+    }
+    private static void MarkSelected(Button button,bool selected) {
+        button.Classes.Set("selected",selected);
+        Avalonia.Automation.AutomationProperties.SetItemStatus(button,selected?"Выбрано":"");
+    }
+    private static readonly string[][] Accents = [
+        ["#F06B9B","#FC8FB4","#3C1A2C"], ["#B99AEF","#D1B6FF","#30233E"],
+        ["#E5A469","#F4BB82","#39281F"], ["#6DD0BD","#91E5D4","#1D3535"]
+    ];
+    private bool appearanceLoaded;
+    private static string AccentFile => Path.Combine(Profile.Folder,"accent.txt");
+    private void AccentChanged(object? sender,SelectionChangedEventArgs e) {
+        var index=AccentPicker.SelectedIndex;
+        if(index<0||index>=Accents.Length) return;
+        string[] colors=Accents[index];
+        Resources["TesseraAccent"]=Avalonia.Media.Brush.Parse(colors[0]);
+        Resources["TesseraAccentLight"]=Avalonia.Media.Brush.Parse(colors[1]);
+        Resources["TesseraAccentTint"]=Avalonia.Media.Brush.Parse(colors[2]);
+        Tiles.SetAccent(Avalonia.Media.Color.Parse(colors[0]));
+        if(appearanceLoaded) Profile.Write(AccentFile,index.ToString(),true);
+    }
+
     private async Task WithNodes(Func<Task> action) {
         if(busy) return;
         busy=true;
@@ -57,13 +133,16 @@ public partial class MainWindow
     private async void AddConnection(object? sender,RoutedEventArgs e) => await WithNodes(async ()=>{
         var address=ConnectionInput.Text?.Trim()??"";
         if(!Uri.TryCreate(address,UriKind.Absolute,out var uri)) throw new FormatException("Введите полную ссылку.");
-        if(uri.Scheme=="https" || (uri.Scheme=="http" && uri.AbsolutePath!="/")) {
+        if(ConnectionType.SelectedIndex==0) {
+            if(uri.Scheme is not ("https" or "http")) throw new FormatException("Для подписки нужна ссылка HTTP или HTTPS.");
             var sub=new Subscription(catalog.UniqueName(ConnectionName.Text?.Trim() is {Length:>0} n ? n : uri.Host),address);
             var nodes=await Catalog.Fetch(sub);
             catalog.Subscriptions.Add(sub);
             catalog.Nodes.AddRange(nodes);
             NodesStatus.Text=$"{nodes.Length} узлов добавлено.";
         } else {
+            if(ConnectionType.SelectedIndex==1 ? uri.Scheme is not ("http" or "socks5") : uri.Scheme!="vless")
+                throw new FormatException("Ссылка не соответствует выбранному типу.");
             catalog.Nodes.Add(Catalog.Parse(address,"Вручную",ConnectionName.Text?.Trim()));
             NodesStatus.Text="Сервер добавлен.";
         }
@@ -73,47 +152,69 @@ public partial class MainWindow
         ReloadNodes();
     });
     private void UseNode(object? sender,RoutedEventArgs e) {
-        if(NodeList.SelectedItem is not Node node) { NodesStatus.Text="Выберите узел."; return; }
+        if(NodeList.SelectedItem is not ConnectionRow {Node:{ } node}) return;
         Save(saved with {Server=node.Address},false);
-        ServerBox.Text=saved.Server;
-        NodesStatus.Text=$"Выбран {node.Name}.";
+        if(saved.Server==node.Address) NodesStatus.Text=$"Выбран {node.Name}.";
     }
-    private void DeleteConnection(object? sender,RoutedEventArgs e) {
-        if(NodeList.SelectedItem is not Node {Group:"Вручную"} node) { NodesStatus.Text="Удалить отдельно можно ручной сервер."; return; }
+
+    private async void DeleteConnection(object? sender,RoutedEventArgs e) => await WithNodes(()=>{
+        if(NodeList.SelectedItem is not ConnectionRow {Node:{ } node} || catalog.Subscriptions.Any(s=>s.Name==node.Group))
+            return Task.CompletedTask;
         catalog.Nodes.Remove(node);
+        ResetRemovedSelection([node]);
         catalog.Save();
         ReloadNodes();
-        NodesStatus.Text="Сервер удалён из списка.";
-    }
-    private void DeleteSubscription(object? sender,RoutedEventArgs e) {
-        if(SubscriptionList.SelectedItem is not string name) return;
-        catalog.Subscriptions.RemoveAll(s=>s.Name==name);
-        catalog.Nodes.RemoveAll(n=>n.Group==name);
+        NodesStatus.Text="Сервер удалён.";
+        return Task.CompletedTask;
+    });
+
+    private async void DeleteSubscription(object? sender,RoutedEventArgs e) => await WithNodes(()=>{
+        if(NodeList.SelectedItem is not ConnectionRow {Subscription:{ } sub}) return Task.CompletedTask;
+        var removed=catalog.Nodes.Where(n=>n.Group==sub.Name).ToArray();
+        catalog.Subscriptions.Remove(sub);
+        catalog.Nodes.RemoveAll(n=>n.Group==sub.Name);
+        ResetRemovedSelection(removed);
         catalog.Save();
         ReloadNodes();
-        NodesStatus.Text="Подписка удалена.";
+        NodesStatus.Text="Подписка и её серверы удалены.";
+        return Task.CompletedTask;
+    });
+
+    private void ResetRemovedSelection(IEnumerable<Node> removed) {
+        if(removed.Any(n=>n.Address==saved.Server) && catalog.Nodes.All(n=>n.Address!=saved.Server))
+            Save(saved with {Enabled=false,Server=Profile.Initial.Server},false);
     }
+
     private async void RefreshSubscriptions(object? sender,RoutedEventArgs e) => await WithNodes(async ()=>{
-        if(SubscriptionList.SelectedItem is not string name) { NodesStatus.Text="Выберите подписку."; return; }
-        var sub=catalog.Subscriptions.First(s=>s.Name==name);
+        if(NodeList.SelectedItem is not ConnectionRow {Subscription:{ } sub}) return;
         var nodes=await Catalog.Fetch(sub);
-        catalog.Nodes.RemoveAll(n=>n.Group==name);
+        catalog.Nodes.RemoveAll(n=>n.Group==sub.Name);
         catalog.Nodes.AddRange(nodes);
         catalog.Save();
         ReloadNodes();
-        NodesStatus.Text=$"Получено {nodes.Length} узлов.";
+        NodesStatus.Text=$"Подписка обновлена · {nodes.Length} узлов.";
     });
+
     private async void PingNode(object? sender,RoutedEventArgs e) => await WithNodes(async ()=>{
-        if(NodeList.SelectedItem is not Node node) { NodesStatus.Text="Выберите узел."; return; }
-        try { NodesStatus.Text=$"{node.Name} · TCP {await Catalog.Ping(node)} мс"; }
-        catch(System.Net.Sockets.SocketException) { NodesStatus.Text="TCP-порт недоступен."; }
+        var rows=ServerRows.ToArray();
+        if(rows.Length==0) { NodesStatus.Text="Добавь сервер, чтобы проверить задержку."; return; }
+        PingAllButton.IsEnabled=false;
+        try {
+            foreach(var row in rows) row.Latency="Проверяю…";
+            await Parallel.ForEachAsync(rows,new ParallelOptions{MaxDegreeOfParallelism=12},async (row,_)=>{
+                string result;
+                try { result=$"{await Catalog.Ping(row.Node!)} мс"; }
+                catch(OperationCanceledException) { result="Тайм-аут"; }
+                catch(System.Net.Sockets.SocketException) { result="Недоступен"; }
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(()=>{
+                    row.Latency=result;
+                    latencies[row.Node!.Address]=result;
+                });
+            });
+            NodesStatus.Text=$"Проверено серверов · {rows.Length}.";
+        } finally { PingAllButton.IsEnabled=true; }
     });
-    private async void ImportManta(object? sender,RoutedEventArgs e) => await WithNodes(async ()=>{
-        var count=catalog.ImportManta();
-        var total=await Migration.ImportCached(catalog);
-        ReloadNodes();
-        NodesStatus.Text=$"Новых подписок Manta Ray: {count}. Доступных локальных узлов: {total}.";
-    });
+
     private async void ImportLegacy(object? sender,RoutedEventArgs e) => await WithNodes(async ()=>{
         var files=await StorageProvider.OpenFilePickerAsync(new() {Title="Выберите прежний proxy/config.json",
             FileTypeFilter=[new("JSON"){Patterns=["*.json"]}]});
@@ -180,9 +281,9 @@ public partial class MainWindow
     }
     private async void UninstallClick(object? sender,RoutedEventArgs e) {
         if(!OperatingSystem.IsWindows()) return;
-        var yes=new Button { Content="Удалить Tessera" };
-        var no=new Button { Content="Отмена" };
-        var dialog=new Window { Title="Удаление Tessera", Width=440,Height=160,CanResize=false,
+        var yes=new Button { Content="Удалить Tessera",Background=Avalonia.Media.Brush.Parse("#7A304C"),Foreground=Avalonia.Media.Brushes.White,Padding=new Avalonia.Thickness(14,9),CornerRadius=new Avalonia.CornerRadius(9) };
+        var no=new Button { Content="Отмена",Background=Avalonia.Media.Brush.Parse("#32293A"),Foreground=Avalonia.Media.Brushes.White,Padding=new Avalonia.Thickness(14,9),CornerRadius=new Avalonia.CornerRadius(9) };
+        var dialog=new Window { Title="Удаление Tessera",Background=Avalonia.Media.Brush.Parse("#201925"),Foreground=Avalonia.Media.Brushes.White, Width=440,Height=160,CanResize=false,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Content=new StackPanel { Margin=new Avalonia.Thickness(16),Spacing=12,Children={
                 new TextBlock { Text="Служба, правила защиты и локальные настройки будут удалены.",

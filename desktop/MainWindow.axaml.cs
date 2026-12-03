@@ -23,19 +23,17 @@ public partial class MainWindow : Window
         } catch (Exception e) { Feedback.Text = "Ошибка чтения профиля: " + e.Message; }
         foreach (var app in saved.Apps) apps.Add(new(app));
         AppsList.ItemsSource = apps;
-        ServerBox.Text = saved.Server;
         LoadDomains();
         Refresh();
         ProtectionNote.Text = OperatingSystem.IsMacOS()
             ? "На Mac блокировка действует, пока работает служба. При её перезапуске возможен прямой выход."
             : "Служба создаёт правила брандмауэра для обнаруженных файлов Claude и выбранных приложений.";
         DomainBox.TextChanged += (_, _) => UpdateDraft();
-        ServerBox.TextChanged += (_, _) => UpdateDraft();
         apps.CollectionChanged += (_, _) => UpdateDraft();
         Lookup.TextChanged += (_, _) => UpdatePreview();
         UpdateDraft();
         foreach (var (box, _) in Presets()) box.IsCheckedChanged += (_, _) => UpdateDraft();
-        Startup.IsVisible = ZapretTab.IsVisible = OperatingSystem.IsWindows();
+        Startup.IsVisible = NavZapret.IsVisible = OperatingSystem.IsWindows();
         if (OperatingSystem.IsWindows()) {
             Startup.IsChecked = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)?.GetValue("Tessera") != null;
             Startup.IsEnabled = Installer.Registered || Installer.Packaged;
@@ -64,10 +62,11 @@ public partial class MainWindow : Window
     private void Refresh() {
         if (OperatingSystem.IsWindows()) {
             Startup.IsEnabled = Installer.Registered || Installer.Packaged;
-            bool running = false;
-            foreach (var name in new[] { "winws", "winws2" })
-                foreach (var process in System.Diagnostics.Process.GetProcessesByName(name)) { running = true; process.Dispose(); }
-            ZapStatus.Text = running ? "Процесс zapret работает" : "Процесс zapret остановлен";
+            var state=ZapretRelease.ProcessState();
+            var core=ZapretRelease.Core(ZapretRelease.Root);
+            ZapStatus.Text=state.Own ? $"Работает ядро Tessera · {core}"
+                : state.External ? "Работает другая установка zapret"
+                : core!=null ? $"Ядро {core} готово к запуску" : "Пакет Flowseal не установлен";
         }
         InstallButton.IsVisible = Installer.Packaged && !Installer.Registered;
         Toggle.IsVisible = !InstallButton.IsVisible;
@@ -150,43 +149,42 @@ public partial class MainWindow : Window
     }
 
     private async void ZapClick(object? sender, RoutedEventArgs args) {
-        if (!OperatingSystem.IsWindows()) return;
-        if(sender==StartZap && ZapPreset.SelectedItem is string preset) {
-            try {
-                if(new[]{"winws","winws2"}.Any(name=>{
-                    var running=System.Diagnostics.Process.GetProcessesByName(name);
-                    foreach(var process in running) process.Dispose();
-                    return running.Length!=0;
-                })) { ZapDetails.Text="Сначала остановите активный zapret."; return; }
-                var start=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe")) {
-                    WorkingDirectory=ZapretRelease.Root,UseShellExecute=true,Verb="runas",
-                    ArgumentList={"/d","/c",preset}
-                };
-                using var starter=System.Diagnostics.Process.Start(start);
-                Profile.Write(Path.Combine(Profile.Folder,"preset.txt"),preset,true);
-                ZapDetails.Text="Команда запуска отправлена. Проверьте статус процесса и доступ.";
-            } catch(Exception ex) { ZapDetails.Text=ex.Message; }
-            return;
-        }
-        if(sender==StopZap && ZapPreset.SelectedItem is string) {
-            try {
-                using var helper=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) {
-                    UseShellExecute=true,Verb="runas",ArgumentList={"--stop-flowseal",ZapretRelease.Root}
-                })!;
-                await helper.WaitForExitAsync();
-                ZapDetails.Text=helper.ExitCode==0?"Команда остановки завершена.":"Не удалось остановить zapret.";
-            } catch(Exception ex) { ZapDetails.Text=ex.Message; }
-            return;
-        }
-        var task = sender == StartZap ? "ClaudeVPN-Zapret-Start" : "ClaudeVPN-Zapret-Stop";
+        if(!OperatingSystem.IsWindows()) return;
+        StartZap.IsEnabled=StopZap.IsEnabled=false;
         try {
-            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                Path.Combine(Environment.SystemDirectory,"schtasks.exe")) {
-                UseShellExecute=false, CreateNoWindow=true, ArgumentList={"/Run","/TN",task}
-            })!;
-            await process.WaitForExitAsync();
-            Feedback.Text = process.ExitCode == 0 ? "Команда передана zapret" : $"Не удалось запустить задачу {task}";
-        } catch (Exception e) { Feedback.Text=e.Message; }
+            if(sender==StartZap) {
+                if(ZapPreset.SelectedItem is not string preset) {
+                    ZapDetails.Text="Скачай пакет Flowseal и выбери пресет.";
+                    return;
+                }
+                var existing=ZapretRelease.ProcessState();
+                if(existing.External) { ZapDetails.Text="Работает другая установка zapret. Заверши её перед запуском пресета Tessera."; return; }
+                if(existing.Own) await StopOwnedZapret();
+                ZapretRelease.Start(preset);
+                for(int i=0;i<30;i++) {
+                    if(ZapretRelease.ProcessState().Own) {
+                        Profile.Write(Path.Combine(Profile.Folder,"preset.txt"),preset,true);
+                        ZapDetails.Text=$"Активный пресет · {preset}";
+                        return;
+                    }
+                    await Task.Delay(350);
+                }
+                ZapDetails.Text="Ядро не подтвердило запуск. Проверь окно пресета Flowseal.";
+            } else {
+                await StopOwnedZapret();
+                ZapDetails.Text=ZapretRelease.ProcessState().Own ? "Ядро всё ещё активно." : "Ядро Tessera остановлено.";
+            }
+        } catch(Exception e) { ZapDetails.Text=e.Message; }
+        finally {StartZap.IsEnabled=StopZap.IsEnabled=true; Refresh();}
+    }
+
+    private static async Task StopOwnedZapret() {
+        if(!ZapretRelease.ProcessState().Own) return;
+        using var helper=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) {
+            UseShellExecute=true,Verb="runas",ArgumentList={"--stop-flowseal",ZapretRelease.Root}
+        }) ?? throw new IOException("Не удалось открыть мастер остановки zapret.");
+        await helper.WaitForExitAsync();
+        if(helper.ExitCode!=0) throw new IOException("Не удалось остановить ядро Tessera.");
     }
 
     private async void InspectGuard(object? sender, RoutedEventArgs args) {
@@ -210,7 +208,7 @@ public partial class MainWindow : Window
         } catch (Exception e) { GuardResult.Text=e.Message; }
     }
 
-    private Profile Draft() => new(saved.Enabled, ServerBox.Text?.Trim() ?? "",
+    private Profile Draft() => new(saved.Enabled, saved.Server,
         apps.Select(a => a.Path).ToArray(), (DomainBox.Text ?? "").Split(
         ['\n','\r',',',';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Concat(Presets().Where(p => p.Box.IsChecked == true).SelectMany(p => p.Domains)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()) { ProtectClaude = ClaudeGuard.IsChecked == true, ProtectChat = ChatGuard.IsChecked == true, MediaThroughVpn = MediaMode.IsChecked == true, CliProxy = CliProxy.IsChecked == true };
 
@@ -218,7 +216,8 @@ public partial class MainWindow : Window
         var draft = Draft();
         SaveButton.IsEnabled = draft.MediaThroughVpn != saved.MediaThroughVpn || draft.CliProxy != saved.CliProxy || draft.ProtectClaude != saved.ProtectClaude || draft.ProtectChat != saved.ProtectChat || draft.Server != saved.Server || !draft.Domains.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(saved.Domains)
             || !draft.Apps.SequenceEqual(saved.Apps);
-        Feedback.Text = SaveButton.IsEnabled ? "Есть несохранённые изменения" : "Изменения сохранены";
+        Feedback.Classes.Set("pending",SaveButton.IsEnabled);
+        Feedback.Text = SaveButton.IsEnabled ? "●  Есть несохранённые изменения" : "Все изменения сохранены";
     }
 
     private void UpdatePreview() {

@@ -8,8 +8,9 @@ internal static class ZapretRelease
 {
     public static string Root => Path.Combine(Profile.Folder,"zapret");
     public static string[] Presets() => Directory.Exists(Root)
-        ? Directory.EnumerateFiles(Root,"general*.bat").Select(Path.GetFileName).OfType<string>().Order().ToArray() : [];
+        && Core(Root)!=null ? Directory.EnumerateFiles(Root,"general*.bat").Select(Path.GetFileName).OfType<string>().Order().ToArray() : [];
     public static async Task<string> Download() {
+        if(ProcessState().Own) throw new IOException("Останови ядро Tessera перед обновлением.");
         using var web=new HttpClient { Timeout=TimeSpan.FromSeconds(60),MaxResponseContentBufferSize=32*1024*1024 };
         web.DefaultRequestHeaders.UserAgent.ParseAdd("Tessera/1.0");
                 using var latest=await web.GetAsync("https://api.github.com/repos/Flowseal/zapret-discord-youtube/releases/latest");
@@ -42,6 +43,7 @@ internal static class ZapretRelease
             var preset=Directory.EnumerateFiles(stage,"general*.bat",SearchOption.AllDirectories).FirstOrDefault()
                 ?? throw new IOException("В релизе отсутствуют пресеты.");
             var source=Path.GetDirectoryName(preset)!;
+            if(Core(source)==null) throw new IOException("В архиве отсутствует ядро или необходимый набор Lua.");
             var metadata=Directory.EnumerateFiles(source,"version.json",SearchOption.AllDirectories).FirstOrDefault();
             if(metadata!=null) using(JsonDocument.Parse(File.ReadAllBytes(metadata))) { }
             File.WriteAllText(Path.Combine(source,"release.txt"),tag);
@@ -61,14 +63,60 @@ internal static class ZapretRelease
         }
         return string.Join(" · ",await Task.WhenAll(Test("YouTube","https://www.youtube.com/"),Test("Discord","https://discord.com/")));
     }
+    private static string[] Cores => ["winws2","winws"];
+
+    public static string? Core(string root) {
+        if(File.Exists(Path.Combine(root,"bin","winws2.exe"))) {
+            if(!new[]{"blobs.lua","zapret-lib.lua","zapret-antidpi.lua"}.All(
+                name=>File.Exists(Path.Combine(root,"lua",name)))) return null;
+            return "winws2";
+        }
+        return File.Exists(Path.Combine(root,"bin","winws.exe")) ? "winws" : null;
+    }
+
+    private static bool IsOwn(System.Diagnostics.Process process,string root) {
+        // QueryFullProcessImageName accepts a limited-information handle across UAC.
+        if(!OperatingSystem.IsWindows()) return false;
+        using var handle=OpenProcess(0x1000,false,process.Id);
+        if(handle.IsInvalid) return false;
+        var path=new System.Text.StringBuilder(32768);
+        int size=path.Capacity;
+        return QueryFullProcessImageName(handle,0,path,ref size)
+            && Cores.Any(core=>path.ToString().Equals(Path.Combine(root,"bin",core+".exe"),StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static (bool Own,bool External) ProcessState() {
+        bool own=false,other=false;
+        foreach(var name in Cores)
+            foreach(var p in System.Diagnostics.Process.GetProcessesByName(name)) using(p) {
+                if(IsOwn(p,Root)) own=true;
+                else other=true;
+            }
+        return (own,other);
+    }
+
+    public static void Start(string preset) {
+        if(!Presets().Contains(preset) || !System.Text.RegularExpressions.Regex.IsMatch(preset,@"^general[ A-Za-z0-9()._-]*\.bat$"))
+            throw new IOException("Выбери пресет Flowseal.");
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe")) {
+            WorkingDirectory=Root,UseShellExecute=true,Verb="runas",Arguments="/d /c call \""+preset+"\""
+        })?.Dispose();
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern Microsoft.Win32.SafeHandles.SafeProcessHandle OpenProcess(int access,bool inherit,int id);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageName(Microsoft.Win32.SafeHandles.SafeProcessHandle handle,int flags,
+        System.Text.StringBuilder name,ref int length);
+
     public static void Stop(string root) {
         if(!Path.IsPathFullyQualified(root)||Path.GetFileName(root)!="zapret"||Path.GetFileName(Path.GetDirectoryName(root))!="Tessera")
             throw new IOException("Неизвестный каталог zapret.");
-        var bin=Path.Combine(root,"bin")+Path.DirectorySeparatorChar;
-        foreach(var name in new[]{"winws","winws2"})
+
+        foreach(var name in Cores)
             foreach(var process in System.Diagnostics.Process.GetProcessesByName(name)) using(process) {
-                var path=process.MainModule?.FileName;
-                if(path?.StartsWith(bin,StringComparison.OrdinalIgnoreCase)==true) {
+
+                if(IsOwn(process,root)) {
                     process.Kill(true);
                     process.WaitForExit(4000);
                 }

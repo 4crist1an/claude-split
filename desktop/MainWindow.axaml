@@ -1,20 +1,94 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:ui="using:ClaudeSplit" x:Class="ClaudeSplit.MainWindow" Title="Tessera" FontFamily="avares://Tessera/Assets#Inter, Segoe UI" Width="1040" Height="760"
-        MinWidth="900" MinHeight="640" Background="#07070A" WindowStartupLocation="CenterScreen">
-  <Window.Styles>
+        xmlns:ui="using:ClaudeSplit" x:Class="ClaudeSplit.MainWindow" Title="Tessera" FontFamily="Segoe UI" FontSize="14" Foreground="#F6EFF6" Width="1040" Height="760"
+        MinWidth="790" MinHeight="570" Background="#07070A" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+ <SolidColorBrush x:Key="TesseraAccent">#F06B9B</SolidColorBrush>
+ <SolidColorBrush x:Key="TesseraAccentLight">#FC8FB4</SolidColorBrush>
+ <SolidColorBrush x:Key="TesseraAccentTint">#3C1A2C</SolidColorBrush>
+ <ControlTheme x:Key="ConnectionTreeItem" TargetType="TreeViewItem">
+  <Setter Property="IsExpanded" Value="True"/>
+  <Setter Property="Template">
+   <ControlTemplate>
+    <StackPanel>
+     <Border Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7">
+      <Grid ColumnDefinitions="27,*" Margin="4,0,6,0">
+       <ToggleButton Name="PART_ExpandCollapseChevron" IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}"
+           IsVisible="{Binding IsGroup}" Focusable="False" Content="›" Background="Transparent"
+           VerticalAlignment="Center" HorizontalAlignment="Center" Padding="5,2">
+        <ToggleButton.Template><ControlTemplate><ContentPresenter Content="{TemplateBinding Content}" Foreground="#CBB6C8" Padding="{TemplateBinding Padding}"/></ControlTemplate></ToggleButton.Template>
+       </ToggleButton>
+       <ContentPresenter Name="PART_HeaderPresenter" Grid.Column="1" Content="{TemplateBinding Header}"
+           ContentTemplate="{TemplateBinding HeaderTemplate}" VerticalAlignment="Center" HorizontalContentAlignment="Stretch"/>
+      </Grid>
+     </Border>
+     <ItemsPresenter Name="PART_ItemsPresenter" Margin="22,0,0,0" IsVisible="{TemplateBinding IsExpanded}"/>
+    </StackPanel>
+   </ControlTemplate>
+  </Setter>
+  <Style Selector="^:pointerover /template/ Border#Row"><Setter Property="Background" Value="#3A2D42"/></Style>
+  <Style Selector="^:selected /template/ Border#Row, ^:selected:pointerover /template/ Border#Row">
+   <Setter Property="Background" Value="{DynamicResource TesseraAccentTint}"/><Setter Property="BorderBrush" Value="{DynamicResource TesseraAccent}"/>
+  </Style>
+  <Style Selector="^:focus-visible /template/ Border#Row"><Setter Property="BorderBrush" Value="{DynamicResource TesseraAccent}"/></Style>
+  <Style Selector="^:expanded /template/ ToggleButton#PART_ExpandCollapseChevron"><Setter Property="Content" Value="⌄"/></Style>
+ </ControlTheme>
+</Window.Resources>
+<Window.Styles>
     <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
-    <Style Selector="TextBlock.detail"><Setter Property="Foreground" Value="#ADC1C3"/><Setter Property="FontSize" Value="13"/></Style>
-    <Style Selector="Button"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="14,9"/></Style>
-    <Style Selector="Button.primary"><Setter Property="Background" Value="#FF2E63"/><Setter Property="Foreground" Value="#08070B"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-    <Style Selector="TextBox"><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="12,9"/></Style>
-    <Style Selector="TabItem"><Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="14,10"/><Setter Property="Foreground" Value="#B7ADB9"/></Style>
-    <Style Selector="TabItem:selected"><Setter Property="Foreground" Value="#FF6689"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-    <Style Selector="TextBox"><Setter Property="FontFamily" Value="Consolas"/><Setter Property="Background" Value="#0A121C"/><Setter Property="BorderBrush" Value="#30414F"/></Style>
-    <Style Selector="ListBox"><Setter Property="Background" Value="#0C141D"/></Style>
-    <Style Selector="Button:focus-visible"><Setter Property="BorderBrush" Value="#FF6689"/><Setter Property="BorderThickness" Value="2"/></Style>
-    <Style Selector="TextBox:focus-within"><Setter Property="BorderBrush" Value="#FF6689"/></Style>
-    <Style Selector="ComboBox:focus-visible"><Setter Property="BorderBrush" Value="#FF6689"/></Style>
-  </Window.Styles>
+    <Style Selector="TextBlock.detail"><Setter Property="Foreground" Value="#C0B9C9"/><Setter Property="FontSize" Value="14"/></Style>
+    <Style Selector="Button">
+      <Setter Property="Foreground" Value="#F6EFF6"/><Setter Property="Background" Value="#211923"/>
+      <Setter Property="BorderBrush" Value="#3C2C3B"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="14,9"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Template"><ControlTemplate>
+        <Border Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+          <Border.Transitions><Transitions><BrushTransition Property="Background" Duration="0:0:0.14"/></Transitions></Border.Transitions>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+              Foreground="{TemplateBinding Foreground}" Padding="{TemplateBinding Padding}"
+              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+              VerticalContentAlignment="Center"/>
+        </Border>
+      </ControlTemplate></Setter>
+    </Style>
+    <Style Selector="Button:pointerover"><Setter Property="Background" Value="#352638"/></Style>
+    <Style Selector="Button:pressed"><Setter Property="Background" Value="#503D55"/></Style>
+    <Style Selector="Button:focus-visible"><Setter Property="BorderBrush" Value="{DynamicResource TesseraAccent}"/></Style>
+    <Style Selector="Button.primary, Button.save:enabled">
+      <Setter Property="Background" Value="{DynamicResource TesseraAccent}"/><Setter Property="Foreground" Value="#160B16"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource TesseraAccent}"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover, Button.save:enabled:pointerover"><Setter Property="Background" Value="{DynamicResource TesseraAccentLight}"/></Style>
+    <Style Selector="Button:disabled"><Setter Property="Background" Value="#211D29"/><Setter Property="Foreground" Value="#8D8495"/><Setter Property="BorderBrush" Value="#38303F"/></Style>
+    <Style Selector="Button.nav">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Foreground" Value="#C9BDC9"/><Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template"><ControlTemplate>
+        <Grid Background="Transparent">
+          <Border Name="NavHighlight" Background="Transparent" Margin="4,0,0,0" CornerRadius="3"/>
+          <Border Name="NavIndicator" Width="3" Margin="0,6,0,6" HorizontalAlignment="Left"
+                  Background="{DynamicResource TesseraAccent}" CornerRadius="2" Opacity="0">
+            <Border.Transitions><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.16"/></Transitions></Border.Transitions>
+          </Border>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+              Foreground="{TemplateBinding Foreground}" Padding="15,7" HorizontalContentAlignment="Left" VerticalContentAlignment="Center">
+            <ContentPresenter.Transitions><Transitions><BrushTransition Property="Foreground" Duration="0:0:0.19"/></Transitions></ContentPresenter.Transitions>
+          </ContentPresenter>
+        </Grid>
+      </ControlTemplate></Setter>
+    </Style>
+    <Style Selector="Button.nav:pointerover /template/ Border#NavHighlight"><Setter Property="Background" Value="#211722"/></Style>
+    <Style Selector="Button.nav.selected, Button.nav.selected:pointerover, Button.nav.selected:pressed"><Setter Property="Foreground" Value="{DynamicResource TesseraAccent}"/></Style>
+    <Style Selector="Button.nav.selected /template/ Border#NavIndicator"><Setter Property="Opacity" Value="1"/></Style>
+    <Style Selector="Button.nav.selected /template/ Border#NavHighlight, Button.nav.selected:pointerover /template/ Border#NavHighlight"><Setter Property="Background" Value="#20101A"/></Style>
+    <Style Selector="Button.nav:focus-visible /template/ Border#NavHighlight"><Setter Property="BoxShadow" Value="inset 0 0 0 1 #A66482"/></Style>
+    <Style Selector="Button.danger"><Setter Property="Foreground" Value="#FFA0AB"/><Setter Property="BorderBrush" Value="#773849"/></Style>
+    <Style Selector="TextBox"><Setter Property="CornerRadius" Value="9"/><Setter Property="Padding" Value="12,9"/><Setter Property="Background" Value="#1C1824"/><Setter Property="BorderBrush" Value="#51445A"/><Setter Property="Foreground" Value="#FFFFFF"/></Style>
+    <Style Selector="ComboBox"><Setter Property="Background" Value="#211A29"/><Setter Property="BorderBrush" Value="#51445A"/><Setter Property="Foreground" Value="#F6EFF6"/></Style>
+    <Style Selector="ListBox, TreeView"><Setter Property="Background" Value="#E3191521"/></Style>
+    <Style Selector="TextBlock.pending"><Setter Property="Foreground" Value="#FFD8AB"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+</Window.Styles>
   <Grid><ui:TileField Name="Tiles"/><Grid Margin="24,18" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
     <StackPanel Orientation="Horizontal" Spacing="10">
       <Image Source="/Assets/logo-512.png" Width="34" Height="34"/>
@@ -22,7 +96,7 @@
     </StackPanel>
     <Border Grid.Row="1" Padding="16,10" CornerRadius="9" BoxShadow="0 6 16 0 #60000000" BorderBrush="#472331" BorderThickness="1">
       <Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#241119" Offset="0"/><GradientStop Color="#131018" Offset="1"/>
+        <GradientStop Color="#180D16" Offset="0"/><GradientStop Color="#110C15" Offset="1"/>
       </LinearGradientBrush></Border.Background>
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="15"><Ellipse Name="HealthDot" Width="10" Height="10" Fill="#FF5C5C" VerticalAlignment="Center"/>
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
@@ -36,18 +110,52 @@
     </Border>
     <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8">
 <Border Name="Wizard" IsVisible="False" Background="#E318121C" BorderBrush="#472331" BorderThickness="1" CornerRadius="12" Padding="14">
- <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"><StackPanel Spacing="4"><TextBlock Name="WizardTitle" Text="Настройка · 1 из 3" FontWeight="SemiBold"/><TextBlock Name="WizardText" Classes="detail" Text="На этом компьютере служба запускает локальный прокси и управляет защитой. Windows запросит права при установке."/></StackPanel><Button Grid.Column="1" Name="WizardNext" Content="Далее" Click="NextStep" VerticalAlignment="Center"/></Grid>
+ <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"><StackPanel Spacing="4"><TextBlock Name="WizardTitle" Text="Настройка · 1 из 3" FontWeight="SemiBold"/><TextBlock Name="WizardText" Classes="detail" Text="Windows один раз запросит права на установку прокси и защиты."/></StackPanel><Button Grid.Column="1" Name="WizardNext" Content="Далее" Click="NextStep" VerticalAlignment="Center"/></Grid>
 </Border>
-<TabControl Name="Pages" Grid.Row="1" TabStripPlacement="Left" Background="#B80C0C10">
-      <TabItem Header="VPN"><Grid Margin="18,12" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" RowSpacing="9">
-<TextBlock Text="Подключения" FontSize="24" FontWeight="SemiBold"/>
-<Grid Grid.Row="1" ColumnDefinitions="155,*,Auto" ColumnSpacing="8"><TextBox Name="ConnectionName" Watermark="Имя"/><TextBox Grid.Column="1" Name="ConnectionInput" PasswordChar="●" Watermark="Подписка или ссылка сервера"/><Button Grid.Column="2" Content="Добавить" Click="AddConnection"/></Grid>
-<WrapPanel Grid.Row="2"><Button Content="Из Manta Ray" Click="ImportManta" Margin="0,0,8,0"/><Button Content="Импорт старого конфига" Click="ImportLegacy"/></WrapPanel>
-<ListBox Grid.Row="3" Name="NodeList"><ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" Margin="4"/></DataTemplate></ListBox.ItemTemplate></ListBox>
-<WrapPanel Grid.Row="4"><Button Content="Выбрать" Click="UseNode" Margin="0,0,8,4"/><Button Content="TCP-пинг" Click="PingNode" Margin="0,0,8,4"/><Button Content="Удалить сервер" Click="DeleteConnection" Margin="0,0,8,4"/><ComboBox Name="SubscriptionList" MinWidth="130" Margin="0,0,8,4"/><Button Content="Обновить" Click="RefreshSubscriptions" Margin="0,0,8,4"/><Button Content="Удалить подписку" Click="DeleteSubscription"/></WrapPanel>
-<TextBlock Grid.Row="5" Name="NodesStatus" Classes="detail"/>
-</Grid></TabItem>
-<TabItem Header="Приложения"><Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Margin="20,14,16,12">
+<Grid Grid.Row="1" ColumnDefinitions="204,*" ColumnSpacing="14">
+<Border Background="#F114101A" BorderBrush="#332431" BorderThickness="1" CornerRadius="14" Padding="10">
+ <Grid RowDefinitions="*,Auto" RowSpacing="10">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="5">
+   <Button Name="NavVpn" Classes="nav" Tag="0" Content="Подключения" Click="Navigate"/>
+   <Button Name="NavApps" Classes="nav" Tag="1" Content="Приложения" Click="Navigate"/>
+   <Button Name="NavDomains" Classes="nav" Tag="2" Content="Сервисы и домены" Click="Navigate"/>
+   <Button Name="NavGuard" Classes="nav" Tag="4" Content="Защита приложений" Click="Navigate"/>
+   <Button Name="NavZapret" Classes="nav" Tag="5" Content="Zapret" Click="Navigate"/>
+   <Button Name="NavCheck" Classes="nav" Tag="6" Content="Проверка" Click="Navigate"/>
+  </StackPanel></ScrollViewer>
+  <Button Name="NavSettings" Grid.Row="1" Classes="nav" Tag="3" Content="Настройки" Click="Navigate"/>
+ </Grid>
+</Border>
+<Border Grid.Column="1" Background="#D1110E18" BorderBrush="#332431" BorderThickness="1" CornerRadius="14">
+<Grid>
+      <Border Name="PageVpn" IsVisible="False"><Grid Margin="18,12" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="10">
+<Grid ColumnDefinitions="*,Auto"><TextBlock Text="Подключения" FontSize="26" FontWeight="SemiBold"/><Button Name="PingAllButton" Grid.Column="1" Content="Пинг всех серверов" Click="PingNode"/></Grid>
+<Grid Grid.Row="1" ColumnDefinitions="Auto,130,*,Auto" ColumnSpacing="8">
+ <ComboBox Name="ConnectionType" SelectedIndex="0"><ComboBoxItem Content="Подписка"/><ComboBoxItem Content="Прокси"/><ComboBoxItem Content="VLESS"/></ComboBox>
+ <TextBox Grid.Column="1" Name="ConnectionName" Watermark="Название"/>
+ <TextBox Grid.Column="2" Name="ConnectionInput" PasswordChar="●" Watermark="Ссылка на подписку или сервер"/>
+ <Button Grid.Column="3" Content="Добавить" Click="AddConnection"/>
+</Grid>
+<TreeView Grid.Row="2" Name="NodeList" ItemContainerTheme="{StaticResource ConnectionTreeItem}" SelectionChanged="ConnectionSelection">
+ <TreeView.Styles><Style Selector="TreeViewItem"><Setter Property="IsExpanded" Value="True"/></Style></TreeView.Styles>
+ <TreeView.ItemTemplate><TreeDataTemplate ItemsSource="{Binding Children}">
+   <Grid ColumnDefinitions="*,85,100" ColumnSpacing="8" Margin="4,4,10,4">
+    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+    <TextBlock Grid.Column="1" Text="{Binding Detail}" Classes="detail" HorizontalAlignment="Right"/>
+    <TextBlock Grid.Column="2" Text="{Binding Latency}" IsVisible="{Binding IsNode}" HorizontalAlignment="Right"/>
+   </Grid>
+ </TreeDataTemplate></TreeView.ItemTemplate>
+</TreeView>
+<WrapPanel Grid.Row="3">
+ <Button Name="ChooseNode" Content="Выбрать сервер" Click="UseNode" Margin="0,0,8,4"/>
+ <Button Name="RemoveNode" Content="Удалить сервер" Click="DeleteConnection" Margin="0,0,8,4"/>
+ <Button Name="RefreshSub" Content="Обновить подписку" Click="RefreshSubscriptions" Margin="0,0,8,4"/>
+ <Button Name="RemoveSub" Classes="danger" Content="Удалить подписку" Click="DeleteSubscription" Margin="0,0,8,4"/>
+</WrapPanel>
+<TextBlock Grid.Row="4" Name="NodesStatus" Classes="detail" Text="Выбери сервер для подключения или заголовок для управления подпиской."/>
+</Grid></Border>
+
+<Border Name="PageApps" IsVisible="False"><Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Margin="20,14,16,12">
         <TextBlock Text="Приложения под защитой" FontSize="19" FontWeight="SemiBold"/>
         <Border Grid.Row="1" Background="#192B34" CornerRadius="8" Padding="12,8">
           <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Claude Desktop"/><TextBlock Grid.Column="1" Classes="detail" Text="Маршрут через системный PAC"/></Grid>
@@ -62,44 +170,75 @@
           <Button Content="Добавить для защиты…" Click="PickApp"/>
           <Button Name="RemoveButton" Content="Убрать" IsEnabled="False" Click="RemoveApp"/>
         </StackPanel>
-      </Grid></TabItem>
-      <TabItem Header="Сервисы и домены"><Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="20,14,16,12">
+      </Grid></Border>
+
+      <Border Name="PageDomains" IsVisible="False"><Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="20,14,16,12">
         <StackPanel Spacing="6"><TextBlock Text="Сервисы через VPN" FontSize="21" FontWeight="SemiBold"/>
 <WrapPanel><CheckBox Name="ClaudeSites" Content="Claude" Margin="0,0,20,0"/><CheckBox Name="ChatSites" Content="ChatGPT" Margin="0,0,20,0"/><CheckBox Name="GeminiSites" Content="Gemini"/></WrapPanel></StackPanel>
         <TextBlock Grid.Row="1" Classes="detail" Text="Свои домены · по одному на строку, включая поддомены."/>
         <TextBox Grid.Row="2" Name="DomainBox" AcceptsReturn="True" TextWrapping="Wrap" Watermark="example.com"/>
-      </Grid></TabItem>
-      <TabItem Header="Настройки"><ScrollViewer><StackPanel Margin="20,14,16,12" Spacing="10">
-        <TextBlock Text="Адрес сервера" FontWeight="SemiBold" FontSize="19"/>
-        <TextBox Name="ServerBox" PasswordChar="●" Watermark="socks5://127.0.0.1:10808"/>
-        <TextBlock Classes="detail" Text="Вставьте ссылку VLESS TCP / Reality или SOCKS5. Для локального Xray используйте SOCKS5 на порту 10808."/>
-        <Separator/><CheckBox Name="ReduceMotion" Content="Уменьшить анимацию" Click="MotionChanged"/><CheckBox Name="MediaMode" Content="YouTube и Discord через VPN"/><CheckBox Name="CliProxy" Content="Прокси для консольных приложений при включённом VPN"/><Button Content="Экспорт диагностики" Click="Diagnostics"/><Button Content="Удалить Tessera" Click="UninstallClick"/><CheckBox Name="Startup" Content="Открывать в трее при входе в Windows" Click="StartupClick"/>
-      </StackPanel></ScrollViewer></TabItem>
-      <TabItem Header="Защита приложений"><ScrollViewer><StackPanel Margin="20,14" Spacing="12">
+      </Grid></Border>
+      <Border Name="PageSettings" IsVisible="False"><ScrollViewer><StackPanel Margin="20,14,16,12" Spacing="12">
+<TextBlock Text="Настройки" FontSize="26" FontWeight="SemiBold"/>
+<StackPanel Spacing="8">
+ <StackPanel Orientation="Horizontal" Spacing="7">
+  <Button Name="SettingsNetwork" Classes="nav" Content="Подключение" Click="SelectSettings"/>
+  <Button Name="SettingsAppearance" Classes="nav" Content="Оформление" Click="SelectSettings"/>
+  <Button Name="SettingsData" Classes="nav" Content="Данные" Click="SelectSettings"/>
+ </StackPanel>
+ <Grid>
+<Border Name="SettingsNetworkPage"><StackPanel Margin="0,12,0,0" Spacing="9">
+<CheckBox Name="Startup" Content="Открывать в трее при входе в Windows" Click="StartupClick"/>
+<CheckBox Name="MediaMode" Content="YouTube и Discord через VPN"/>
+<CheckBox Name="CliProxy" Content="Прокси для консольных приложений при включённом VPN"/>
+</StackPanel></Border>
+<Border Name="SettingsAppearancePage" IsVisible="False"><StackPanel Margin="0,12,0,0" Spacing="9">
+<TextBlock Text="Цвет активных кнопок и подсветки" FontWeight="SemiBold"/>
+<ComboBox Name="AccentPicker" MinWidth="190" SelectionChanged="AccentChanged">
+<ComboBoxItem Content="Пыльная роза"/><ComboBoxItem Content="Сирень"/><ComboBoxItem Content="Янтарь"/><ComboBoxItem Content="Морская волна"/>
+</ComboBox>
+<CheckBox Name="ReduceMotion" Content="Отключить анимацию фона" Click="MotionChanged"/>
+</StackPanel></Border>
+<Border Name="SettingsDataPage" IsVisible="False"><StackPanel Margin="0,12,0,0" Spacing="9">
+<Button Content="Экспорт диагностики" Click="Diagnostics"/>
+<Button Content="Импорт настроек прежнего клиента" Click="ImportLegacy"/>
+<TextBlock Text="Переносит подписки, ручные серверы, список доменов и настройки защиты из файла proxy/config.json." Classes="detail"/>
+<Border Margin="0,14,0,0" Padding="14" CornerRadius="10" BorderBrush="#773849" BorderThickness="1">
+ <StackPanel Spacing="9"><TextBlock Text="Удаление приложения" FontWeight="SemiBold"/><Button Content="Удалить Tessera…" Classes="danger" Click="UninstallClick"/></StackPanel>
+</Border>
+</StackPanel></Border>
+</Grid></StackPanel>
+</StackPanel></ScrollViewer></Border>
+
+      <Border Name="PageGuard" IsVisible="False"><ScrollViewer><StackPanel Margin="20,14" Spacing="12">
 <TextBlock Text="Блокировка прямого выхода" FontSize="22" FontWeight="SemiBold"/>
 <TextBlock Name="ProtectionNote" Classes="detail"/>
 <StackPanel Name="GuardOptions" Spacing="4"><CheckBox Name="ClaudeGuard" Content="Claude Desktop"/><CheckBox Name="ChatGuard" Content="ChatGPT Desktop"/></StackPanel>
 <Button Content="Проверить брандмауэр" Click="InspectGuard"/>
 <TextBlock Name="GuardResult" TextWrapping="Wrap"/>
-</StackPanel></ScrollViewer></TabItem>
-<TabItem Header="Zapret" Name="ZapretTab"><StackPanel Margin="20,14" Spacing="12">
+</StackPanel></ScrollViewer></Border>
+
+<Border Name="ZapretTab" IsVisible="False"><StackPanel Margin="20,14" Spacing="12">
 <TextBlock Text="YouTube и Discord" FontSize="22" FontWeight="SemiBold"/>
 <TextBlock Classes="detail" Text="Пресеты Flowseal и проверка прямого доступа."/>
 <Border Background="#213338" Padding="14" CornerRadius="10"><TextBlock Name="ZapStatus"/></Border>
 <ComboBox Name="ZapPreset" MinWidth="240"/><WrapPanel><Button Name="UpdateZap" Content="Обновить из Flowseal" Click="UpdateZapret" Margin="0,0,8,0"/><Button Content="Тест YouTube и Discord" Click="CheckZapret"/></WrapPanel><TextBlock Name="ZapDetails" Classes="detail"/><StackPanel Orientation="Horizontal" Spacing="8"><Button Name="StartZap" Content="Запустить" Click="ZapClick"/><Button Name="StopZap" Content="Остановить" Click="ZapClick"/></StackPanel>
-</StackPanel></TabItem>
-<TabItem Header="Проверка"><ScrollViewer><StackPanel Margin="20,14,16,12" Spacing="10">
+</StackPanel></Border>
+<Border Name="PageCheck" IsVisible="False"><ScrollViewer><StackPanel Margin="20,14,16,12" Spacing="10">
         <TextBlock Text="Куда пойдёт запрос?" FontSize="19" FontWeight="SemiBold"/>
         <TextBlock Classes="detail" Text="Прогноз для обычного браузера по сохранённым правилам. Если сам браузер добавлен в VPN, действует правило приложения."/>
         <TextBox Name="Lookup" Watermark="Домен или ссылка" MaxLength="2048"/>
         <Border Name="PreviewPanel" Background="#202D34" CornerRadius="8" Padding="12" IsVisible="False">
           <StackPanel Spacing="4"><TextBlock Name="PreviewTitle" FontWeight="SemiBold"/><TextBlock Name="PreviewDetail" Classes="detail"/></StackPanel>
         </Border>
-      </StackPanel></ScrollViewer></TabItem>
-    </TabControl></Grid>
+      </StackPanel></ScrollViewer></Border>
+
+
+
+</Grid></Border></Grid></Grid>
     <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-      <TextBlock Name="Feedback" VerticalAlignment="Center" Classes="detail"/>
-      <Button Name="SaveButton" Grid.Column="1" Content="Сохранить изменения" Click="SaveClick"/>
+      <TextBlock Name="Feedback" Text="" VerticalAlignment="Center" Classes="detail"/>
+      <Button Name="SaveButton" Classes="save" Grid.Column="1" Content="Сохранить изменения" Click="SaveClick"/>
     </Grid>
   </Grid>
 </Grid></Window>
