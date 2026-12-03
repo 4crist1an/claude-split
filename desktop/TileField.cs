@@ -32,6 +32,8 @@ public sealed class TileField : Control
     private IBrush lamp = Brushes.Transparent;
     private Pen[] ambientEdges = [];
     private Pen[] highlights = [];
+    private Pen[] cornerGlow = [];
+    private Pen[] cornerRim = [];
     private IBrush[,] reflections = new IBrush[0,0];
 
     public void Attach(Window window) {
@@ -67,12 +69,18 @@ public sealed class TileField : Control
         };
         ambientEdges = new Pen[LightSteps+1];
         highlights = new Pen[LightSteps+1];
+        cornerGlow = new Pen[LightSteps+1];
+        cornerRim = new Pen[LightSteps+1];
         reflections = new IBrush[LightSteps+1,ReflectionAngles];
         var rim = Color.Parse("#36243A");
         for (int level=0; level<=LightSteps; level++) {
             double strength=level/(double)LightSteps;
             ambientEdges[level]=new Pen(new SolidColorBrush(Blend(rim,accent,.31*strength)),1);
-            highlights[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(178*strength))),1.25);
+            highlights[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(148*strength))),1.15);
+            cornerGlow[level]=new Pen(new SolidColorBrush(Alpha(accent,(byte)(96*strength))),4.2,
+                lineCap:PenLineCap.Round);
+            cornerRim[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(235*strength))),1.3,
+                lineCap:PenLineCap.Round);
             for (int angle=0; angle<ReflectionAngles; angle++) {
                 double radians=angle*2*Math.PI/ReflectionAngles;
                 double x=Math.Cos(radians)*.5, y=Math.Sin(radians)*.5;
@@ -148,24 +156,24 @@ public sealed class TileField : Control
         const double camera = 250;
         const double depth = 7;
         var center = tile.Center;
-        var axisScale = maxAngle * strength / Math.Max(40, direction.Length);
-        // Raise the edge nearest the pointer while keeping the tile center fixed.
-        var pitch = direction.Y * axisScale;
-        var yaw = -direction.X * axisScale;
-        var (sinX, cosX) = Math.SinCos(pitch);
-        var (sinY, cosY) = Math.SinCos(yaw);
+        var distance = direction.Length;
+        var length = Math.Max(distance, .001);
+        var ux = direction.X / length;
+        var uy = direction.Y / length;
+        var angleToLight = maxAngle * strength * Math.Min(1, distance / 54);
+        var (sin, cos) = Math.SinCos(angleToLight);
         var halfWidth = tile.Width / 2;
         var halfHeight = tile.Height / 2;
 
         Point Project(double x,double y,double z) {
-            var rotatedY=y*cosX-z*sinX;
-            var firstZ=y*sinX+z*cosX;
-            var rotatedX=x*cosY+firstZ*sinY;
-            var rotatedZ=firstZ*cosY-x*sinY;
-            var perspective=camera/(camera-rotatedZ);
-            return new Point(center.X+rotatedX*perspective,center.Y+rotatedY*perspective);
+            // Rotate the component along the cursor vector. The front normal
+            // becomes (ux * sin, uy * sin, cos), aiming at the pointer in screen space.
+            double along = x * ux + y * uy;
+            double offset = along * (cos - 1) + z * sin;
+            double raised = z * cos - along * sin;
+            double perspective = camera / (camera - raised);
+            return new Point(center.X+(x+ux*offset)*perspective,center.Y+(y+uy*offset)*perspective);
         }
-
         StreamGeometry FaceAt(double z) {
             var a=Project(-halfWidth,-halfHeight,z);
             var b=Project(halfWidth,-halfHeight,z);
@@ -202,8 +210,36 @@ public sealed class TileField : Control
             context.DrawLine(highlights[(int)Math.Round(level*towardX)],Project(x,-halfHeight*.69,0),Project(x,halfHeight*.69,0));
         if (towardY > .22)
             context.DrawLine(highlights[(int)Math.Round(level*towardY)],Project(-halfWidth*.75,y,0),Project(halfWidth*.75,y,0));
-    }
 
+        if (level < 3) return;
+        var lightCenter=center+direction;
+        var a=Project(-halfWidth,-halfHeight,0);
+        var b=Project(halfWidth,-halfHeight,0);
+        var c=Project(halfWidth,halfHeight,0);
+        var d=Project(-halfWidth,halfHeight,0);
+        DrawCorner(d,a,b,.16,.12);
+        DrawCorner(a,b,c,.12,.16);
+        DrawCorner(b,c,d,.16,.12);
+        DrawCorner(c,d,a,.12,.16);
+
+        void DrawCorner(Point previous,Point corner,Point next,double insetIn,double insetOut) {
+            var start=Lerp(corner,previous,insetIn);
+            var end=Lerp(corner,next,insetOut);
+            var bevelCenter=Lerp(Lerp(start,end,.5),corner,.5);
+            double distanceToLamp=new Vector(lightCenter.X-bevelCenter.X,lightCenter.Y-bevelCenter.Y).Length;
+            double proximity=Math.Max(0,1-distanceToLamp/LightRadius);
+            var cornerLevel=(int)Math.Round(LightSteps*proximity*proximity*(3-2*proximity));
+            if(cornerLevel<3) return;
+            var curve=new StreamGeometry();
+            using(var builder=curve.Open()) {
+                builder.BeginFigure(start,false);
+                builder.QuadraticBezierTo(corner,end);
+                builder.EndFigure(false);
+            }
+            context.DrawGeometry(null,cornerGlow[cornerLevel],curve);
+            context.DrawGeometry(null,cornerRim[cornerLevel],curve);
+        }
+    }
     private static Point Lerp(Point a,Point b,double weight) =>
         new(a.X+(b.X-a.X)*weight,a.Y+(b.Y-a.Y)*weight);
 
