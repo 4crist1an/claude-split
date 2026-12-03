@@ -110,9 +110,9 @@ public sealed class TileField : Control
         const double depth = 7;
         var center = tile.Center;
         var axisScale = maxAngle * strength / Math.Max(40, direction.Length);
-        // Rotate around the tile's own center. Its outward normal turns toward the pointer.
-        var pitch = -direction.Y * axisScale;
-        var yaw = direction.X * axisScale;
+        // Raise the edge nearest the pointer while keeping the tile center fixed.
+        var pitch = direction.Y * axisScale;
+        var yaw = -direction.X * axisScale;
         var (sinX, cosX) = Math.SinCos(pitch);
         var (sinY, cosY) = Math.SinCos(yaw);
         var halfWidth = tile.Width / 2;

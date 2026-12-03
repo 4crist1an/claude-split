@@ -60,6 +60,9 @@ sealed class App : Application
 {
     public override void Initialize() {
         Styles.Add(new FluentTheme());
+        Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude((Uri?)null) {
+            Source=new Uri("avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml")
+        });
         RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
     }
     public override void OnFrameworkInitializationCompleted() {

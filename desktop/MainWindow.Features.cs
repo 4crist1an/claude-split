@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using System.IO.Compression;
 using System.Text.Json;
 
@@ -17,17 +18,14 @@ public partial class MainWindow
         Tiles.Attach(this);
         SelectPage(0);
         SelectSettings(SettingsNetwork,new RoutedEventArgs());
-        if(File.Exists(AccentFile) && int.TryParse(File.ReadAllText(AccentFile),out int index) && index>=0 && index<Accents.Length)
-            AccentPicker.SelectedIndex=index;
-        else AccentPicker.SelectedIndex=0;
-        appearanceLoaded=true;
+        InitAppearance();
         KeyDown+=(_,e)=>{
             if(e.Key==Avalonia.Input.Key.F5) InspectGuard(null,new RoutedEventArgs());
             if(e.KeyModifiers==(Avalonia.Input.KeyModifiers.Control|Avalonia.Input.KeyModifiers.Shift)
                 &&e.Key==Avalonia.Input.Key.V&&Toggle.IsVisible) ToggleClick(null,new RoutedEventArgs());
             if(e.KeyModifiers==Avalonia.Input.KeyModifiers.Control && e.Key is >= Avalonia.Input.Key.D1 and <= Avalonia.Input.Key.D4) {
                 SelectPage(e.Key switch {
-                    Avalonia.Input.Key.D1=>0,Avalonia.Input.Key.D2=>4,Avalonia.Input.Key.D3=>5,_=>3
+                    Avalonia.Input.Key.D1=>0,Avalonia.Input.Key.D2=>3,Avalonia.Input.Key.D3=>4,_=>2
                 });
                 e.Handled=true;
             }
@@ -77,14 +75,21 @@ public partial class MainWindow
         RefreshSub.IsVisible=RemoveSub.IsVisible=row?.Subscription!=null;
     }
 
-    private Button[] NavButtons => [NavVpn,NavApps,NavDomains,NavSettings,NavGuard,NavZapret,NavCheck];
+    private void ToggleConnectionGroup(object? sender, RoutedEventArgs e) {
+        if(sender is not Button { DataContext: ConnectionRow { IsGroup:true } row } button ||
+           button.FindAncestorOfType<TreeViewItem>() is not { } item) return;
+        NodeList.SelectedItem=row;
+        item.IsExpanded=!item.IsExpanded;
+        e.Handled=true;
+    }
+    private Button[] NavButtons => [NavVpn,NavDomains,NavSettings,NavGuard,NavZapret,NavCheck];
     private void Navigate(object? sender,RoutedEventArgs e) {
         if(sender is Button button) SelectPage(Array.IndexOf(NavButtons,button));
     }
     private void SelectPage(int index) {
         if(index<0) return;
-        Control[] pages=[PageVpn,PageApps,PageDomains,PageSettings,PageGuard,ZapretTab,PageCheck];
-        for(int i=0;i<pages.Length;i++) pages[i].IsVisible=i==index && (i!=5 || OperatingSystem.IsWindows());
+        Control[] pages=[PageVpn,PageDomains,PageSettings,PageGuard,ZapretTab,PageCheck];
+        for(int i=0;i<pages.Length;i++) pages[i].IsVisible=i==index && (pages[i]!=ZapretTab || OperatingSystem.IsWindows());
         var buttons=NavButtons;
         for(int i=0;i<buttons.Length;i++) MarkSelected(buttons[i],i==index);
     }
@@ -102,30 +107,6 @@ public partial class MainWindow
         button.Classes.Set("selected",selected);
         Avalonia.Automation.AutomationProperties.SetItemStatus(button,selected?"Выбрано":"");
     }
-    private static readonly string[][] Accents = [
-        ["#F06B9B","#FC8FB4","#3C1A2C"], ["#B99AEF","#D1B6FF","#30233E"],
-        ["#E5A469","#F4BB82","#39281F"], ["#6DD0BD","#91E5D4","#1D3535"]
-    ];
-    private bool appearanceLoaded;
-    private static string AccentFile => Path.Combine(Profile.Folder,"accent.txt");
-    private void AccentChanged(object? sender,SelectionChangedEventArgs e) {
-        var index=AccentPicker.SelectedIndex;
-        if(index<0||index>=Accents.Length) return;
-        string[] colors=Accents[index];
-        Resources["TesseraAccent"]=Avalonia.Media.Brush.Parse(colors[0]);
-        Resources["TesseraAccentLight"]=Avalonia.Media.Brush.Parse(colors[1]);
-        Resources["TesseraAccentTint"]=Avalonia.Media.Brush.Parse(colors[2]);
-        var accent=Avalonia.Media.Color.Parse(colors[0]);
-        Avalonia.Media.IBrush Shade(double mix) => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromRgb(
-            (byte)(18+(accent.R-18)*mix), (byte)(11+(accent.G-11)*mix), (byte)(20+(accent.B-20)*mix)));
-        Resources["TesseraAction"]=Shade(.22);
-        Resources["TesseraActionHover"]=Shade(.30);
-        Resources["TesseraActionPressed"]=Shade(.40);
-        Resources["TesseraActionBorder"]=Shade(.38);
-        Tiles.SetAccent(accent);
-        if(appearanceLoaded) Profile.Write(AccentFile,index.ToString(),true);
-    }
-
     private async Task WithNodes(Func<Task> action) {
         if(busy) return;
         busy=true;
@@ -164,29 +145,44 @@ public partial class MainWindow
         if(saved.Server==node.Address) NodesStatus.Text=$"Выбран {node.Name}.";
     }
 
-    private async void DeleteConnection(object? sender,RoutedEventArgs e) => await WithNodes(()=>{
-        if(NodeList.SelectedItem is not ConnectionRow {Node:{ } node} || catalog.Subscriptions.Any(s=>s.Name==node.Group))
-            return Task.CompletedTask;
+    private async void DeleteConnection(object? sender, RoutedEventArgs e) => await WithNodes(async () => {
+        if (NodeList.SelectedItem is not ConnectionRow { Node: { } node } ||
+            catalog.Subscriptions.Any(s => s.Name == node.Group)) return;
+        var isProxy = new Uri(node.Address).Scheme is "http" or "socks5";
+        var kind = isProxy ? "прокси" : "сервер";
+        bool disconnect = saved.Enabled && saved.Server == node.Address &&
+            catalog.Nodes.Count(n => n.Address == node.Address) == 1;
+        string message = $"«{node.Name}» будет удалён из списка.";
+        if (disconnect) message += "\nЭто активное подключение. VPN будет выключен.";
+        if (!await ConfirmRemoval($"Удалить {kind}?", message, "Удалить")) {
+            NodesStatus.Text = "Удаление отменено.";
+            return;
+        }
         catalog.Nodes.Remove(node);
         ResetRemovedSelection([node]);
         catalog.Save();
         ReloadNodes();
-        NodesStatus.Text="Сервер удалён.";
-        return Task.CompletedTask;
+        NodesStatus.Text = isProxy ? "Прокси удалён." : "Сервер удалён.";
     });
 
-    private async void DeleteSubscription(object? sender,RoutedEventArgs e) => await WithNodes(()=>{
-        if(NodeList.SelectedItem is not ConnectionRow {Subscription:{ } sub}) return Task.CompletedTask;
-        var removed=catalog.Nodes.Where(n=>n.Group==sub.Name).ToArray();
+    private async void DeleteSubscription(object? sender, RoutedEventArgs e) => await WithNodes(async () => {
+        if (NodeList.SelectedItem is not ConnectionRow { Subscription: { } sub }) return;
+        var removed = catalog.Nodes.Where(n => n.Group == sub.Name).ToArray();
+        bool disconnect = saved.Enabled && removed.Any(n => n.Address == saved.Server) &&
+            catalog.Nodes.All(n => n.Group == sub.Name || n.Address != saved.Server);
+        var message = $"Подписка «{sub.Name}» и её серверы будут удалены из списка.";
+        if (disconnect) message += "\nАктивное подключение будет выключено.";
+        if (!await ConfirmRemoval("Удалить подписку?", message, "Удалить")) {
+            NodesStatus.Text = "Удаление отменено.";
+            return;
+        }
         catalog.Subscriptions.Remove(sub);
-        catalog.Nodes.RemoveAll(n=>n.Group==sub.Name);
+        catalog.Nodes.RemoveAll(n => n.Group == sub.Name);
         ResetRemovedSelection(removed);
         catalog.Save();
         ReloadNodes();
-        NodesStatus.Text="Подписка и её серверы удалены.";
-        return Task.CompletedTask;
+        NodesStatus.Text = "Подписка и её серверы удалены.";
     });
-
     private void ResetRemovedSelection(IEnumerable<Node> removed) {
         if(removed.Any(n=>n.Address==saved.Server) && catalog.Nodes.All(n=>n.Address!=saved.Server))
             Save(saved with {Enabled=false,Server=Profile.Initial.Server},false);
@@ -286,20 +282,32 @@ public partial class MainWindow
         Add("status.txt",State.Text+"\n"+GuardResult.Text+"\n"+ZapStatus.Text);
         Feedback.Text="Диагностика сохранена.";
     }
+    private Task<bool> ConfirmRemoval(string title, string message, string action)
+    {
+        var no = new Button { Content = "Отмена", IsCancel = true, Padding = new Avalonia.Thickness(14,9),
+            MinWidth = 100, CornerRadius = new Avalonia.CornerRadius(9) };
+        var yes = new Button { Content = action, Background = Avalonia.Media.Brush.Parse("#F06B9B"),
+            Foreground = Avalonia.Media.Brushes.Black, Padding = new Avalonia.Thickness(14,9),
+            MinWidth = 100, CornerRadius = new Avalonia.CornerRadius(9) };
+        var dialog = new Window {
+            Title = title, Width = 440, SizeToContent = SizeToContent.Height, CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = Avalonia.Media.Brush.Parse("#201925"), Foreground = Avalonia.Media.Brushes.White,
+            Content = new StackPanel { Margin = new Avalonia.Thickness(18), Spacing = 16, Children = {
+                new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 10,
+                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Children = { no, yes } }
+            }}
+        };
+        dialog.Opened += (_, _) => no.Focus();
+        yes.Click += (_, _) => dialog.Close(true);
+        no.Click += (_, _) => dialog.Close(false);
+        return dialog.ShowDialog<bool>(this);
+    }
+
     private async void UninstallClick(object? sender,RoutedEventArgs e) {
         if(!OperatingSystem.IsWindows()) return;
-        var yes=new Button { Content="Удалить Tessera",Background=Avalonia.Media.Brush.Parse("#7A304C"),Foreground=Avalonia.Media.Brushes.White,Padding=new Avalonia.Thickness(14,9),CornerRadius=new Avalonia.CornerRadius(9) };
-        var no=new Button { Content="Отмена",Background=Avalonia.Media.Brush.Parse("#32293A"),Foreground=Avalonia.Media.Brushes.White,Padding=new Avalonia.Thickness(14,9),CornerRadius=new Avalonia.CornerRadius(9) };
-        var dialog=new Window { Title="Удаление Tessera",Background=Avalonia.Media.Brush.Parse("#201925"),Foreground=Avalonia.Media.Brushes.White, Width=440,Height=160,CanResize=false,
-            WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            Content=new StackPanel { Margin=new Avalonia.Thickness(16),Spacing=12,Children={
-                new TextBlock { Text="Служба, правила защиты и локальные настройки будут удалены.",
-                    TextWrapping=Avalonia.Media.TextWrapping.Wrap },
-                new StackPanel { Orientation=Avalonia.Layout.Orientation.Horizontal,Spacing=10,Children={yes,no} }
-            }}};
-        yes.Click+=(_,_)=>dialog.Close(true);
-        no.Click+=(_,_)=>dialog.Close(false);
-        if(!await dialog.ShowDialog<bool>(this)) return;
+        if(!await ConfirmRemoval("Удаление Tessera","Служба, правила защиты и локальные настройки будут удалены.","Удалить Tessera")) return;
         try {
             if(!OperatingSystem.IsWindows()) return;
             await Removal.RemoveAsync();

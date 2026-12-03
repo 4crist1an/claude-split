@@ -12,6 +12,7 @@
     <EmbeddedResource Include="../packaging/tray.plist" LogicalName="tray.plist" />
     <AvaloniaResource Include="Assets/*" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="11.3.9" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.9" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.9" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
