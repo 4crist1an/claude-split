@@ -13,7 +13,10 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        if (args is ["--service"]) {
+        if (args is ["--install-service", var profile]) {
+            try { Installer.InstallService(profile).GetAwaiter().GetResult(); }
+            catch (Exception e) { Console.Error.WriteLine(e.Message); Environment.ExitCode = 1; }
+        } else if (args is ["--service"]) {
             var builder = Host.CreateApplicationBuilder();
             builder.Services.AddWindowsService(o => o.ServiceName = "ClaudeSplit");
             builder.Services.AddHostedService<Engine>();

@@ -23,6 +23,7 @@
           <TextBlock Name="State" Classes="detail"/>
           <TextBlock Name="Endpoint" Classes="detail"/>
         </StackPanel>
+        <Button Name="InstallButton" Classes="primary" Grid.Column="1" Content="Установить службу" IsVisible="False" VerticalAlignment="Center" Click="InstallClick"/>
         <Button Name="Toggle" Grid.Column="1" Classes="primary" VerticalAlignment="Center" Click="ToggleClick"/>
       </Grid>
     </Border>

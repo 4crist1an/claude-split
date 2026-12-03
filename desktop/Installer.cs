@@ -1,0 +1,129 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using Microsoft.Win32;
+
+namespace ClaudeSplit;
+
+internal static class Installer
+{
+    static string Exe => Environment.ProcessPath ?? throw new IOException("Не найден исполняемый файл.");
+    static string Binary => OperatingSystem.IsWindows() ? "sing-box.exe" : "sing-box";
+    static string Bundle => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../.."));
+    static string SourceEngine => OperatingSystem.IsWindows() ? Path.Combine(AppContext.BaseDirectory, Binary)
+        : Path.Combine(Bundle, "Contents/Resources", Binary);
+    public static bool Packaged => File.Exists(SourceEngine);
+    public static bool Registered => File.Exists(Path.Combine(Engine.Root, "profile-path.txt"));
+
+    public static async Task InstallAsync()
+    {
+        if (!Packaged) throw new IOException("Распакуйте полный пакет приложения.");
+        if (!Registered) {
+            if (OperatingSystem.IsWindows()) {
+                await Run(new ProcessStartInfo(Exe) {
+                    UseShellExecute = true, Verb = "runas", ArgumentList = { "--install-service", Profile.UserFile }
+                });
+            } else if (OperatingSystem.IsMacOS()) {
+                // Pass paths as argv. AppleScript quotes each argument for the privileged shell.
+                const string elevate = "on run argv\n" +
+                    "do shell script ((quoted form of (item 1 of argv)) & \" --install-service \" & (quoted form of (item 2 of argv))) with administrator privileges\nend run";
+                await Run("/usr/bin/osascript", "-e", elevate, Exe, Profile.UserFile);
+            }
+        }
+        if (OperatingSystem.IsWindows()) RegisterWindowsUser();
+        else {
+            var agents = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library/LaunchAgents");
+            Directory.CreateDirectory(agents);
+            WriteResource("tray.plist", Path.Combine(agents, "dev.claudesplit.tray.plist"));
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    static void RegisterWindowsUser()
+    {
+        var installed = Path.Combine(Engine.Root, "app", "ClaudeSplit.exe");
+        using var startup = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+        startup.SetValue("ClaudeSplit", $"\"{installed}\" --tray");
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
+        dynamic shortcut = shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Claude Split.lnk"));
+        shortcut.TargetPath = installed;
+        shortcut.Save();
+    }
+
+    static Task Run(string command, params string[] arguments) {
+        var info = new ProcessStartInfo(command) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        return Run(info);
+    }
+
+    static async Task Run(ProcessStartInfo info) {
+        using var process = Process.Start(info) ?? throw new IOException("Не удалось запустить установку.");
+        await process.WaitForExitAsync();
+        if (process.ExitCode != 0) throw new IOException($"Установка не завершена ({process.ExitCode}).");
+    }
+
+    public static async Task InstallService(string profile)
+    {
+        if (!Path.IsPathFullyQualified(profile) || !Packaged) throw new IOException("Неверный пакет или профиль.");
+        var root = Engine.Root;
+        var daemon = "/Library/LaunchDaemons/dev.claudesplit.routing.plist";
+        if (Directory.Exists(root) || (!OperatingSystem.IsWindows() && File.Exists(daemon)))
+            throw new IOException("Служба уже установлена.");
+        var stage = root + "-" + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory(stage);
+        bool moved = false, registered = false, plistCreated = false;
+        try {
+            File.Copy(SourceEngine, Path.Combine(stage, Binary));
+            var sha = OperatingSystem.IsWindows() ? "F1E6453B62482A95C9461D2C84D8E1A95567609F739ADF6A1227A9B96C578747"
+                : RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "7EEBAF7382675976BDB33B085FF4630E50D41CD7ED220FE7261C992ABF4EFCE9"
+                : "B6C6A0C1FEB0BF63E160288665B8C401BFFE8680E2E999C83122FE5F0327A3CA";
+            using (var installed = File.OpenRead(Path.Combine(stage, Binary))) {
+                if (Convert.ToHexString(await SHA256.HashDataAsync(installed)) != sha)
+                    throw new IOException("Файл sing-box отличается от сборки.");
+            }
+            Directory.CreateDirectory(Path.Combine(stage, "private"));
+            if (OperatingSystem.IsWindows()) {
+                Directory.CreateDirectory(Path.Combine(stage, "app"));
+                File.Copy(Exe, Path.Combine(stage, "app", "ClaudeSplit.exe"));
+                await Run(Path.Combine(Environment.SystemDirectory, "icacls.exe"), Path.Combine(stage,"private"),
+                    "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F");
+            } else if (OperatingSystem.IsMacOS()) {
+                File.SetUnixFileMode(Path.Combine(stage,"private"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                var installedBundle = Path.Combine(stage, "Claude Split.app");
+                await Run("/usr/bin/ditto", Bundle, installedBundle);
+                await Run("/usr/sbin/chown", "-Rh", "root:wheel", installedBundle);
+                await Run("/bin/chmod", "-R", "go-w", installedBundle);
+                await Run("/bin/chmod", "755", Path.Combine(stage, Binary));
+            } else throw new PlatformNotSupportedException();
+            File.WriteAllText(Path.Combine(stage, "profile-path.txt"), profile);
+            Directory.Move(stage, root);
+            moved = true;
+            if (OperatingSystem.IsWindows()) {
+                var sc = Path.Combine(Environment.SystemDirectory, "sc.exe");
+                await Run(sc, "create", "ClaudeSplit", "binPath=", $"\"{Path.Combine(root,"app","ClaudeSplit.exe")}\" --service",
+                    "start=", "auto", "DisplayName=", "Claude Split routing");
+                registered = true;
+                await Run(sc, "start", "ClaudeSplit");
+            } else {
+                WriteResource("service.plist", daemon, false);
+                plistCreated = true;
+                await Run("/bin/launchctl", "bootstrap", "system", daemon);
+                registered = true;
+            }
+        } catch {
+            if (registered && OperatingSystem.IsWindows()) await Run(Path.Combine(Environment.SystemDirectory,"sc.exe"), "delete", "ClaudeSplit");
+            if (plistCreated && !registered) File.Delete(daemon);
+            Directory.Delete(moved ? root : stage, true);
+            throw;
+        }
+    }
+
+    static void WriteResource(string resource, string path, bool overwrite = true)
+    {
+        using var data = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource) ?? throw new IOException(resource);
+        using var file = new FileStream(path, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write);
+        data.CopyTo(file);
+    }
+}

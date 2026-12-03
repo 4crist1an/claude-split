@@ -37,11 +37,27 @@ public partial class MainWindow : Window
         timer.Start();
         Closed += (_, _) => timer.Stop();
     }
+    private async void InstallClick(object? sender, RoutedEventArgs args) {
+        InstallButton.IsEnabled = false;
+        try {
+            await Installer.InstallAsync();
+            Feedback.Text = "Служба установлена";
+        } catch (Exception e) { Feedback.Text = e.Message; }
+        finally { InstallButton.IsEnabled = true; Refresh(); }
+    }
+
     private void Refresh() {
+        InstallButton.IsVisible = Installer.Packaged && !Installer.Registered;
+        Toggle.IsVisible = !InstallButton.IsVisible;
         ConnectionTitle.Text = "Состояние неизвестно";
         var server = new Uri(saved.Server);
         Endpoint.Text = $"{server.Scheme.ToUpperInvariant()}   ·   {server.Host}:{server.Port}";
         Toggle.Content = saved.Enabled ? "Выключить VPN" : "Включить VPN";
+        if (InstallButton.IsVisible) {
+            ConnectionTitle.Text = "Первый запуск";
+            State.Text = "Установите сетевую службу, чтобы включить маршрутизацию.";
+            return;
+        }
         try {
             var status = JsonSerializer.Deserialize<EngineStatus>(File.ReadAllText(Engine.StatusFile));
             if (status == null || DateTimeOffset.UtcNow - status.Time > TimeSpan.FromSeconds(12))
