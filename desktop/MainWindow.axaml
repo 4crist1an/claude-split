@@ -5,6 +5,10 @@
  <SolidColorBrush x:Key="TesseraAccent">#F06B9B</SolidColorBrush>
  <SolidColorBrush x:Key="TesseraAccentLight">#FC8FB4</SolidColorBrush>
  <SolidColorBrush x:Key="TesseraAccentTint">#3C1A2C</SolidColorBrush>
+ <SolidColorBrush x:Key="TesseraAction">#402032</SolidColorBrush>
+ <SolidColorBrush x:Key="TesseraActionHover">#57283F</SolidColorBrush>
+ <SolidColorBrush x:Key="TesseraActionPressed">#6C304B</SolidColorBrush>
+ <SolidColorBrush x:Key="TesseraActionBorder">#6B3753</SolidColorBrush>
  <ControlTheme x:Key="ConnectionTreeItem" TargetType="TreeViewItem">
   <Setter Property="IsExpanded" Value="True"/>
   <Setter Property="Template">
@@ -37,8 +41,8 @@
     <Style Selector="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style Selector="TextBlock.detail"><Setter Property="Foreground" Value="#C0B9C9"/><Setter Property="FontSize" Value="14"/></Style>
     <Style Selector="Button">
-      <Setter Property="Foreground" Value="#F6EFF6"/><Setter Property="Background" Value="#211923"/>
-      <Setter Property="BorderBrush" Value="#3C2C3B"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Foreground" Value="#F6EFF6"/><Setter Property="Background" Value="{DynamicResource TesseraAction}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource TesseraActionBorder}"/><Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="14,9"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template"><ControlTemplate>
@@ -52,8 +56,8 @@
         </Border>
       </ControlTemplate></Setter>
     </Style>
-    <Style Selector="Button:pointerover"><Setter Property="Background" Value="#352638"/></Style>
-    <Style Selector="Button:pressed"><Setter Property="Background" Value="#503D55"/></Style>
+    <Style Selector="Button:pointerover"><Setter Property="Background" Value="{DynamicResource TesseraActionHover}"/></Style>
+    <Style Selector="Button:pressed"><Setter Property="Background" Value="{DynamicResource TesseraActionPressed}"/></Style>
     <Style Selector="Button:focus-visible"><Setter Property="BorderBrush" Value="{DynamicResource TesseraAccent}"/></Style>
     <Style Selector="Button.primary, Button.save:enabled">
       <Setter Property="Background" Value="{DynamicResource TesseraAccent}"/><Setter Property="Foreground" Value="#160B16"/>

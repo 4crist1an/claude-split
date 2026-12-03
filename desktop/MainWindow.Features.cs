@@ -115,7 +115,14 @@ public partial class MainWindow
         Resources["TesseraAccent"]=Avalonia.Media.Brush.Parse(colors[0]);
         Resources["TesseraAccentLight"]=Avalonia.Media.Brush.Parse(colors[1]);
         Resources["TesseraAccentTint"]=Avalonia.Media.Brush.Parse(colors[2]);
-        Tiles.SetAccent(Avalonia.Media.Color.Parse(colors[0]));
+        var accent=Avalonia.Media.Color.Parse(colors[0]);
+        Avalonia.Media.IBrush Shade(double mix) => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromRgb(
+            (byte)(18+(accent.R-18)*mix), (byte)(11+(accent.G-11)*mix), (byte)(20+(accent.B-20)*mix)));
+        Resources["TesseraAction"]=Shade(.22);
+        Resources["TesseraActionHover"]=Shade(.30);
+        Resources["TesseraActionPressed"]=Shade(.40);
+        Resources["TesseraActionBorder"]=Shade(.38);
+        Tiles.SetAccent(accent);
         if(appearanceLoaded) Profile.Write(AccentFile,index.ToString(),true);
     }
 
