@@ -26,7 +26,13 @@ public sealed class TileField : Control
     private Color accent=Color.Parse("#F06B9B");
     private Size tileBounds;
     private (Point Center, Rect Bounds)[] tiles=[];
-    private (IBrush Halo,IBrush Rim)[] palette=[];
+    private const double LightRadius = 345;
+    private const int LightSteps = 24;
+    private const int ReflectionAngles = 12;
+    private IBrush lamp = Brushes.Transparent;
+    private Pen[] ambientEdges = [];
+    private Pen[] highlights = [];
+    private IBrush[,] reflections = new IBrush[0,0];
 
     public void Attach(Window window) {
         owner=window;
@@ -45,9 +51,42 @@ public sealed class TileField : Control
 
     public void SetAccent(Color color) {
         accent=color;
-        palette=Enumerable.Range(0,33).Select(i=>(
-            (IBrush)new SolidColorBrush(Color.FromArgb((byte)(i*2),accent.R,accent.G,accent.B)),
-            (IBrush)new SolidColorBrush(Color.FromArgb((byte)(i*5),accent.R,accent.G,accent.B)))).ToArray();
+        var warm = Blend(accent, Color.FromRgb(255,235,215), .42);
+        lamp = new RadialGradientBrush {
+            Center = new RelativePoint(.5,.5,RelativeUnit.Relative),
+            GradientOrigin = new RelativePoint(.5,.5,RelativeUnit.Relative),
+            RadiusX = new RelativeScalar(.5,RelativeUnit.Relative),
+            RadiusY = new RelativeScalar(.5,RelativeUnit.Relative),
+            GradientStops = new GradientStops {
+                new(Alpha(warm,218),0),
+                new(Alpha(accent,171),.17),
+                new(Alpha(accent,83),.46),
+                new(Alpha(accent,26),.74),
+                new(Alpha(accent,0),1)
+            }
+        };
+        ambientEdges = new Pen[LightSteps+1];
+        highlights = new Pen[LightSteps+1];
+        reflections = new IBrush[LightSteps+1,ReflectionAngles];
+        var rim = Color.Parse("#36243A");
+        for (int level=0; level<=LightSteps; level++) {
+            double strength=level/(double)LightSteps;
+            ambientEdges[level]=new Pen(new SolidColorBrush(Blend(rim,accent,.31*strength)),1);
+            highlights[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(178*strength))),1.25);
+            for (int angle=0; angle<ReflectionAngles; angle++) {
+                double radians=angle*2*Math.PI/ReflectionAngles;
+                double x=Math.Cos(radians)*.5, y=Math.Sin(radians)*.5;
+                reflections[level,angle]=new LinearGradientBrush {
+                    StartPoint=new RelativePoint(.5+x,.5+y,RelativeUnit.Relative),
+                    EndPoint=new RelativePoint(.5-x,.5-y,RelativeUnit.Relative),
+                    GradientStops=new GradientStops {
+                        new(Alpha(warm,(byte)(43*strength)),0),
+                        new(Alpha(accent,(byte)(15*strength)),.30),
+                        new(Alpha(accent,0),.78)
+                    }
+                };
+            }
+        }
         InvalidateVisual();
     }
 
@@ -103,7 +142,7 @@ public sealed class TileField : Control
         tiles=list.ToArray();
     }
 
-    private static void DrawTiltedTile(DrawingContext context, Rect tile, Vector direction, double strength)
+    private void DrawLitTile(DrawingContext context, Rect tile, Vector direction, double strength, int level)
     {
         const double maxAngle = .69;
         const double camera = 250;
@@ -147,8 +186,22 @@ public sealed class TileField : Control
             return path;
         }
 
-        context.DrawGeometry(Side,null,FaceAt(-depth));
-        context.DrawGeometry(Face,Edge,FaceAt(0));
+        if (strength > .035) context.DrawGeometry(Side,null,FaceAt(-depth));
+        var surface=FaceAt(0);
+        context.DrawGeometry(Face,ambientEdges[level],surface);
+
+        int angle=(int)Math.Round(Math.Atan2(direction.Y,direction.X)*ReflectionAngles/(2*Math.PI));
+        angle=(angle+ReflectionAngles)%ReflectionAngles;
+        context.DrawGeometry(reflections[level,angle],null,surface);
+
+        double towardX=Math.Abs(direction.X)/Math.Max(direction.Length,1);
+        double towardY=Math.Abs(direction.Y)/Math.Max(direction.Length,1);
+        double x = Math.CopySign(halfWidth-1.6,direction.X);
+        double y = Math.CopySign(halfHeight-1.6,direction.Y);
+        if (towardX > .22)
+            context.DrawLine(highlights[(int)Math.Round(level*towardX)],Project(x,-halfHeight*.69,0),Project(x,halfHeight*.69,0));
+        if (towardY > .22)
+            context.DrawLine(highlights[(int)Math.Round(level*towardY)],Project(-halfWidth*.75,y,0),Project(halfWidth*.75,y,0));
     }
 
     private static Point Lerp(Point a,Point b,double weight) =>
@@ -161,19 +214,23 @@ public sealed class TileField : Control
         var point=moving&&positioned?light:new Point(size.Width*.58,size.Height*.44);
         context.FillRectangle(Background,new Rect(size));
         using var clip=context.PushClip(new Rect(size));
+        context.DrawEllipse(lamp,null,point,LightRadius,LightRadius);
         foreach(var (center,tile) in tiles) {
             var direction=new Vector(point.X-center.X,point.Y-center.Y);
             double distance=direction.Length;
-            double intensity=Math.Max(0,1-distance/345);
-            int level=(int)(intensity*32);
-            if(level>0&&palette.Length>level) {
-                context.DrawRectangle(palette[level].Halo,null,tile.Inflate(7),19,19);
-                context.DrawRectangle(palette[level].Rim,null,tile.Inflate(2),15,15);
-            }
-            // The light and tilt taper smoothly to zero instead of breaking at a fixed ring.
-            double tilt=tiltAmount*intensity*intensity*(3-2*intensity);
-            if(moving&&tilt>.035&&distance>1) DrawTiltedTile(context,tile,direction,tilt);
+            double near=Math.Max(0,1-distance/LightRadius);
+            var intensity=near*near*(3-2*near);
+            var level=(int)Math.Round(intensity*LightSteps);
+            if (level>0 && ambientEdges.Length>level)
+                DrawLitTile(context,tile,direction,moving ? tiltAmount*intensity : 0,level);
             else context.DrawRectangle(Face,Edge,tile,13,13);
         }
     }
+
+    private static Color Alpha(Color color,byte alpha) => Color.FromArgb(alpha,color.R,color.G,color.B);
+
+    private static Color Blend(Color a,Color b,double amount) => Color.FromRgb(
+        (byte)Math.Round(a.R+(b.R-a.R)*amount),
+        (byte)Math.Round(a.G+(b.G-a.G)*amount),
+        (byte)Math.Round(a.B+(b.B-a.B)*amount));
 }

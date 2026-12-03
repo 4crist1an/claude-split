@@ -146,8 +146,10 @@
   <ScrollViewer HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="5">
    <Button Name="NavVpn" Classes="nav" Tag="0" Content="Подключения" Click="Navigate"/>
    <Button Name="NavDomains" Classes="nav" Tag="2" Content="Сервисы и домены" Click="Navigate"/>
+   <Button Name="NavApps" Classes="nav" Content="Приложения" Click="Navigate"/>
    <Button Name="NavGuard" Classes="nav" Tag="4" Content="Защита приложений" Click="Navigate"/>
    <Button Name="NavZapret" Classes="nav" Tag="5" Content="Zapret" Click="Navigate"/>
+   <Button Name="NavCheck" Classes="nav" Content="Проверка маршрута" Click="Navigate"/>
   </StackPanel></ScrollViewer>
   <Button Name="NavSettings" Grid.Row="1" Classes="nav" Tag="3" Content="Настройки" Click="Navigate"/>
  </Grid>
@@ -183,20 +185,12 @@
 
 
 
-      <Border Name="PageDomains" IsVisible="False"><Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Margin="20,14,16,12">
+      <Border Name="PageDomains" IsVisible="False"><Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="20,14,16,12">
         <StackPanel Spacing="6"><TextBlock Text="Сервисы через VPN" FontSize="21" FontWeight="SemiBold"/>
 <WrapPanel><CheckBox Name="ClaudeSites" Content="Claude" Margin="0,0,20,0"/><CheckBox Name="ChatSites" Content="ChatGPT" Margin="0,0,20,0"/><CheckBox Name="GeminiSites" Content="Gemini"/></WrapPanel></StackPanel>
         <TextBlock Grid.Row="1" Classes="detail" Text="Свои домены · по одному на строку, включая поддомены."/>
         <TextBox Grid.Row="2" Name="DomainBox" AcceptsReturn="True" TextWrapping="Wrap" Watermark="example.com"/>
-       <Expander Grid.Row="3" Header="Проверить маршрут" HorizontalAlignment="Stretch">
-  <StackPanel Spacing="6" Margin="4,0,4,8">
-   <TextBlock Classes="detail" Text="Какое правило применится в браузере с системным прокси. Проверка по сохранённому списку доменов."/>
-   <TextBox Name="Lookup" Watermark="Домен или ссылка" MaxLength="2048"/>
-   <Border Name="PreviewPanel" Background="{DynamicResource TesseraInput}" CornerRadius="8" Padding="10" IsVisible="False">
-    <StackPanel Spacing="3"><TextBlock Name="PreviewTitle" FontWeight="SemiBold"/><TextBlock Name="PreviewDetail" Classes="detail"/></StackPanel>
-   </Border>
-  </StackPanel>
- </Expander>
+
 </Grid></Border>
       <Border Name="PageSettings" IsVisible="False"><ScrollViewer><StackPanel Margin="20,14,16,12" Spacing="12">
 <TextBlock Text="Настройки" FontSize="26" FontWeight="SemiBold"/>
@@ -246,7 +240,36 @@
 </Grid></StackPanel>
 </StackPanel></ScrollViewer></Border>
 
-      <Border Name="PageGuard" IsVisible="False"><Grid Margin="20,14" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="12">
+      <Border Name="PageApps" IsVisible="False"><Grid Margin="20,14" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+ <StackPanel Spacing="6">
+  <TextBlock Text="Приложения" FontSize="24" FontWeight="SemiBold"/>
+  <TextBlock Text="Добавь программы, для которых нужны отдельные настройки защиты." Classes="detail"/>
+ </StackPanel>
+ <ListBox Grid.Row="1" Name="AppsList" MinHeight="44" SelectionChanged="AppSelectionChanged">
+  <ListBox.ItemTemplate><DataTemplate>
+   <StackPanel Margin="2,4,8,4" Spacing="2">
+    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+    <TextBlock Text="{Binding Path}" Classes="detail"/>
+   </StackPanel>
+  </DataTemplate></ListBox.ItemTemplate>
+ </ListBox>
+ <WrapPanel Grid.Row="2">
+  <Button Content="Добавить EXE…" Click="PickApp" Margin="0,0,8,0"/>
+  <Button Name="RemoveButton" Content="Убрать из списка" IsEnabled="False" Click="RemoveApp"/>
+ </WrapPanel>
+</Grid></Border>
+
+<Border Name="PageCheck" IsVisible="False"><ScrollViewer><StackPanel Margin="20,14,16,12" Spacing="12">
+ <StackPanel Spacing="6">
+  <TextBlock Text="Проверка маршрута" FontSize="24" FontWeight="SemiBold"/>
+  <TextBlock Classes="detail" Text="Укажи адрес, чтобы увидеть маршрут по сохранённым правилам браузера с системным прокси."/>
+ </StackPanel>
+ <TextBox Name="Lookup" Watermark="Домен или ссылка" MaxLength="2048"/>
+ <Border Name="PreviewPanel" Background="{DynamicResource TesseraInput}" CornerRadius="10" Padding="12" IsVisible="False">
+  <StackPanel Spacing="4"><TextBlock Name="PreviewTitle" FontWeight="SemiBold"/><TextBlock Name="PreviewDetail" Classes="detail"/></StackPanel>
+ </Border>
+</StackPanel></ScrollViewer></Border>
+<Border Name="PageGuard" IsVisible="False"><Grid Margin="20,14" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="12">
  <StackPanel Spacing="6">
   <TextBlock Text="Защита приложений" FontSize="24" FontWeight="SemiBold"/>
   <TextBlock Name="ProtectionNote" Classes="detail"/>
@@ -257,15 +280,11 @@
    <CheckBox Name="ChatGuard" Content="ChatGPT Desktop"/>
   </WrapPanel>
  </StackPanel>
- <Grid Grid.Row="2" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
-  <TextBlock Text="Другие программы" FontWeight="SemiBold" VerticalAlignment="Center"/>
-  <WrapPanel Grid.Column="1">
-   <Button Content="Добавить EXE…" Click="PickApp" Margin="0,0,8,0"/>
-   <Button Name="RemoveButton" Content="Убрать" IsEnabled="False" Click="RemoveApp"/>
-  </WrapPanel>
-  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="Для каждого EXE можно включить блокировку прямого выхода. Маршруты задаются отдельно через PAC." Classes="detail"/>
- </Grid>
- <ListBox Grid.Row="3" Name="AppsList" MinHeight="44" SelectionChanged="AppSelectionChanged">
+ <StackPanel Grid.Row="2" Spacing="5">
+  <TextBlock Text="Другие программы" FontWeight="SemiBold"/>
+  <TextBlock Classes="detail" Text="Здесь отображаются EXE из раздела «Приложения». Включи блокировку там, где она нужна."/>
+ </StackPanel>
+ <ListBox Grid.Row="3" Name="ProtectionAppsList" MinHeight="44">
   <ListBox.ItemTemplate><DataTemplate>
    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="2,4,8,4">
     <StackPanel Spacing="2">

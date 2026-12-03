@@ -82,13 +82,13 @@ public partial class MainWindow
         item.IsExpanded=!item.IsExpanded;
         e.Handled=true;
     }
-    private Button[] NavButtons => [NavVpn,NavDomains,NavSettings,NavGuard,NavZapret];
+    private Button[] NavButtons => [NavVpn,NavDomains,NavSettings,NavGuard,NavZapret,NavApps,NavCheck];
     private void Navigate(object? sender,RoutedEventArgs e) {
         if(sender is Button button) SelectPage(Array.IndexOf(NavButtons,button));
     }
     private void SelectPage(int index) {
         if(index<0) return;
-        Control[] pages=[PageVpn,PageDomains,PageSettings,PageGuard,ZapretTab];
+        Control[] pages=[PageVpn,PageDomains,PageSettings,PageGuard,ZapretTab,PageApps,PageCheck];
         for(int i=0;i<pages.Length;i++) pages[i].IsVisible=i==index && (pages[i]!=ZapretTab || OperatingSystem.IsWindows());
         var buttons=NavButtons;
         for(int i=0;i<buttons.Length;i++) MarkSelected(buttons[i],i==index);

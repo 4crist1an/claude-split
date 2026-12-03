@@ -28,6 +28,7 @@ public partial class MainWindow : Window
         foreach (var app in saved.ListedApps ?? saved.Apps)
             apps.Add(new AppEntry(app) { Protect = saved.Apps.Contains(app, StringComparer.OrdinalIgnoreCase) });
         AppsList.ItemsSource = apps;
+        ProtectionAppsList.ItemsSource = apps;
         LoadDomains();
         Refresh();
         ProtectionNote.Text = OperatingSystem.IsMacOS()
