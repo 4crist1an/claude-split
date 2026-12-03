@@ -82,13 +82,13 @@ public partial class MainWindow
         item.IsExpanded=!item.IsExpanded;
         e.Handled=true;
     }
-    private Button[] NavButtons => [NavVpn,NavDomains,NavSettings,NavGuard,NavZapret,NavCheck];
+    private Button[] NavButtons => [NavVpn,NavDomains,NavSettings,NavGuard,NavZapret];
     private void Navigate(object? sender,RoutedEventArgs e) {
         if(sender is Button button) SelectPage(Array.IndexOf(NavButtons,button));
     }
     private void SelectPage(int index) {
         if(index<0) return;
-        Control[] pages=[PageVpn,PageDomains,PageSettings,PageGuard,ZapretTab,PageCheck];
+        Control[] pages=[PageVpn,PageDomains,PageSettings,PageGuard,ZapretTab];
         for(int i=0;i<pages.Length;i++) pages[i].IsVisible=i==index && (pages[i]!=ZapretTab || OperatingSystem.IsWindows());
         var buttons=NavButtons;
         for(int i=0;i<buttons.Length;i++) MarkSelected(buttons[i],i==index);
@@ -256,8 +256,13 @@ public partial class MainWindow
     }
     private async void UpdateZapret(object? sender,RoutedEventArgs e) {
         UpdateZap.IsEnabled=false;
-        try { ZapDetails.Text="Загрузка Flowseal…"; ZapDetails.Text=$"Установлен пакет Flowseal {await ZapretRelease.Download()}"; ReloadZapret(); }
-        catch(Exception) { ZapDetails.Text="Не удалось обновить Flowseal. Проверьте доступ к GitHub и остановите запущенный пресет."; }
+        try {
+            ZapDetails.Text="Проверяю актуальную версию Flowseal…";
+            var result=await ZapretRelease.Download();
+            ZapDetails.Text=result.Updated ? $"Установлен Flowseal {result.Version}." : $"Новой версии нет. Установлен Flowseal {result.Version}.";
+            if(result.Updated) ReloadZapret();
+        } catch(IOException ex) { ZapDetails.Text=ex.Message; }
+        catch(Exception) { ZapDetails.Text="Не удалось проверить версию Flowseal. Проверь доступ к GitHub."; }
         finally {UpdateZap.IsEnabled=true;}
     }
     private async void CheckZapret(object? sender,RoutedEventArgs e) {

@@ -11,6 +11,10 @@ public sealed record Profile(bool Enabled, string Server, string[] Apps, string[
 {
     public bool ProtectClaude { get; init; } = true;
     public bool ProtectChat { get; init; }
+    // Keep Apps as the firewall block list so already installed services can read new profiles.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? ListedApps { get; init; }
+
     public static Profile Initial => new(false, "socks5://127.0.0.1:10808", [],
         ["claude.ai", "anthropic.com"]);
     public bool MediaThroughVpn { get; init; }
@@ -19,7 +23,7 @@ public sealed record Profile(bool Enabled, string Server, string[] Apps, string[
     public static string UserFile => Path.Combine(Folder,"profile.json");
     public static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     [System.Text.Json.Serialization.JsonIgnore]
-    public string Revision => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this)));
+    public string Revision => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this with { ListedApps = null })));
     public static Profile Read(string path)
     {
         using var f = File.OpenRead(path);
@@ -29,20 +33,24 @@ public sealed record Profile(bool Enabled, string Server, string[] Apps, string[
 
     public Profile Validate()
     {
-        if (Apps is null || Domains is null || Apps.Length > 256 || Domains.Length > 512)
+        if (Apps is null || Domains is null || Apps.Length > 256 || ListedApps is { Length: > 256 } || Domains.Length > 512)
             throw new FormatException("Допускается до 256 приложений и 512 доменов.");
         if (string.IsNullOrWhiteSpace(Server) || Server.Length > 4096) throw new FormatException("Укажите сервер.");
         _ = Routing.Upstream(Server);
-        foreach (var path in Apps)
+        foreach (var path in Apps.Concat(ListedApps ?? []))
             if (string.IsNullOrEmpty(path) || path.Length > 1024 || !Path.IsPathFullyQualified(path) ||
                 !(OperatingSystem.IsWindows() ? path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) :
                 path.EndsWith(".app", StringComparison.OrdinalIgnoreCase)))
                 throw new FormatException("Выберите полный путь к .exe или пакету .app.");
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var blocked = Apps.Select(Path.GetFullPath).Distinct(comparer).ToArray();
         var result = this with {
             Domains = Domains.Select(Domain).Distinct().ToArray(),
-            Apps = Apps.Select(Path.GetFullPath).Distinct(OperatingSystem.IsWindows() ?
-                StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToArray()
+            Apps = blocked,
+            ListedApps = ListedApps?.Select(Path.GetFullPath).Concat(blocked).Distinct(comparer).ToArray()
         };
+        if (result.ListedApps is { Length: > 256 })
+            throw new FormatException("Допускается до 256 приложений.");
         if (JsonSerializer.SerializeToUtf8Bytes(result, Json).Length > 65536)
             throw new FormatException("Слишком большой профиль.");
         return result;

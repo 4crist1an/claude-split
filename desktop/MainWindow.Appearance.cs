@@ -10,7 +10,7 @@ public partial class MainWindow
 {
     private sealed record Appearance(string Accent, string Glow, int Panels, int Inputs)
     {
-        public static Appearance Default => new("#F06B9B", "#F06B9B", 85, 100);
+        public static Appearance Default => new("#F06B9B", "#F06B9B", 95, 100);
     }
 
     private static string AppearanceFile => Path.Combine(Profile.Folder, "appearance.json");
@@ -120,8 +120,8 @@ public partial class MainWindow
         Set("TesseraPrimary", accent, inputs);
         Set("TesseraPrimaryHover", hover, inputs);
         Set("TesseraNavAccent", nav);
-        Set("TesseraActionText", Luminance(Mix(dark,accent,inputs/255.0))>.179 ? Colors.Black : Colors.White);
-        Set("TesseraHoverText", Luminance(Mix(dark,hover,inputs/255.0))>.179 ? Colors.Black : Colors.White);
+        Set("TesseraActionText", Luminance(Mix(dark,accent,.85))>.179 ? Colors.Black : Colors.White);
+        Set("TesseraHoverText", Luminance(Mix(dark,hover,.85))>.179 ? Colors.Black : Colors.White);
         Set("TesseraAccentTint", Mix(dark,accent,.19));
         Set("TesseraPanel", Color.FromRgb(20,15,24), panels);
         Set("TesseraSidePanel", Color.FromRgb(23,16,27), panels);
@@ -131,6 +131,7 @@ public partial class MainWindow
         Set("TesseraActionBorder", Mix(dark,nav,.38));
         Set("TesseraInput", Color.FromRgb(29,22,34), inputs);
         Set("TesseraInputBorder", Mix(dark,nav,.32));
+        ApplyControlColors(accent, hover, nav, dark, inputs);
         PanelPercent.Text = $"{PanelOpacity.Value:0}%";
         InputPercent.Text = $"{InputOpacity.Value:0}%";
         if (appliedGlow != glow) {
@@ -139,6 +140,32 @@ public partial class MainWindow
         }
     }
 
+    private void ApplyControlColors(Color accent, Color hover, Color nav, Color dark, byte opacity)
+    {
+        void Apply(Color color, params string[] keys) {
+            var brush = new SolidColorBrush(color);
+            foreach (var key in keys) Resources[key] = brush;
+        }
+
+        static Color Ink(Color fill) => Luminance(fill) > .179 ? Colors.Black : Colors.White;
+        var pressed = Mix(accent, Colors.White, .12);
+        Resources["SystemAccentColor"] = accent;
+
+        Apply(accent, "CheckBoxCheckBackgroundFillChecked", "SliderTrackValueFill", "SliderThumbBackground");
+        Apply(hover, "CheckBoxCheckBackgroundFillCheckedPointerOver", "CheckBoxCheckBackgroundStrokeCheckedPointerOver",
+            "SliderTrackValueFillPointerOver", "SliderThumbBackgroundPointerOver");
+        Apply(pressed, "CheckBoxCheckBackgroundFillCheckedPressed", "CheckBoxCheckBackgroundStrokeCheckedPressed",
+            "SliderTrackValueFillPressed", "SliderThumbBackgroundPressed");
+        Apply(Ink(accent), "CheckBoxCheckGlyphForegroundChecked");
+        Apply(Ink(hover), "CheckBoxCheckGlyphForegroundCheckedPointerOver");
+        Apply(Ink(pressed), "CheckBoxCheckGlyphForegroundCheckedPressed");
+        Apply(Mix(dark, nav, .38), "SliderTrackFill", "CheckBoxCheckBackgroundStrokeUnchecked");
+        Apply(nav, "TextControlBorderBrushFocused", "ComboBoxBorderBrushPointerOver", "ComboBoxBorderBrushPressed");
+
+        Apply(Color.FromArgb(opacity,29,22,34), "TextControlBackground", "ComboBoxBackground");
+        Apply(Color.FromArgb(opacity,35,27,42), "TextControlBackgroundPointerOver", "ComboBoxBackgroundPointerOver");
+        Apply(Color.FromArgb(opacity,40,31,47), "TextControlBackgroundFocused", "ComboBoxBackgroundPressed");
+    }
     private Color? appliedGlow;
 
     private static Color Mix(Color a,Color b,double weight) => Color.FromRgb(

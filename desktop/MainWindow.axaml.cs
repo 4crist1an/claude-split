@@ -7,7 +7,11 @@ using System.Text.Json;
 
 namespace ClaudeSplit;
 
-public sealed record AppEntry(string Path) { public string Name => System.IO.Path.GetFileNameWithoutExtension(Path); }
+public sealed record AppEntry(string Path)
+{
+    public string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
+    public bool Protect { get; set; }
+}
 
 public partial class MainWindow : Window
 {
@@ -21,7 +25,8 @@ public partial class MainWindow : Window
             if (File.Exists(Profile.UserFile)) saved = Profile.Read(Profile.UserFile);
             else { var previous = Path.Combine(Path.GetDirectoryName(Profile.Folder)!,"ClaudeSplitDesktop","profile.json"); if (File.Exists(previous)) saved = Profile.Read(previous); SecretStore.Save(saved); }
         } catch (Exception e) { Feedback.Text = "Ошибка чтения профиля: " + e.Message; }
-        foreach (var app in saved.Apps) apps.Add(new(app));
+        foreach (var app in saved.ListedApps ?? saved.Apps)
+            apps.Add(new AppEntry(app) { Protect = saved.Apps.Contains(app, StringComparer.OrdinalIgnoreCase) });
         AppsList.ItemsSource = apps;
         LoadDomains();
         Refresh();
@@ -113,9 +118,13 @@ public partial class MainWindow : Window
             });
             foreach (var file in files) {
                 var path = file.TryGetLocalPath()?.TrimEnd(Path.DirectorySeparatorChar);
-                if (path != null && !apps.Contains(new AppEntry(path))) apps.Add(new(path));
+                if (path != null && !apps.Any(item => string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase))) apps.Add(new(path));
             }
         } catch (Exception e) { Feedback.Text = e.Message; }
+    }
+    private void AppProtectionChanged(object? sender, RoutedEventArgs e) {
+        if (sender is CheckBox { DataContext: AppEntry row } box) row.Protect = box.IsChecked == true;
+        UpdateDraft();
     }
     private void RemoveApp(object? sender, RoutedEventArgs args) {
         if (AppsList.SelectedItem is AppEntry entry) apps.Remove(entry);
@@ -209,13 +218,14 @@ public partial class MainWindow : Window
     }
 
     private Profile Draft() => new(saved.Enabled, saved.Server,
-        apps.Select(a => a.Path).ToArray(), (DomainBox.Text ?? "").Split(
-        ['\n','\r',',',';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Concat(Presets().Where(p => p.Box.IsChecked == true).SelectMany(p => p.Domains)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()) { ProtectClaude = ClaudeGuard.IsChecked == true, ProtectChat = ChatGuard.IsChecked == true, MediaThroughVpn = MediaMode.IsChecked == true, CliProxy = CliProxy.IsChecked == true };
+        apps.Where(a => a.Protect).Select(a => a.Path).ToArray(), (DomainBox.Text ?? "").Split(
+        ['\n','\r',',',';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Concat(Presets().Where(p => p.Box.IsChecked == true).SelectMany(p => p.Domains)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()) { ListedApps = apps.Select(a => a.Path).ToArray(), ProtectClaude = ClaudeGuard.IsChecked == true, ProtectChat = ChatGuard.IsChecked == true, MediaThroughVpn = MediaMode.IsChecked == true, CliProxy = CliProxy.IsChecked == true };
 
     private void UpdateDraft() {
         var draft = Draft();
         SaveButton.IsEnabled = draft.MediaThroughVpn != saved.MediaThroughVpn || draft.CliProxy != saved.CliProxy || draft.ProtectClaude != saved.ProtectClaude || draft.ProtectChat != saved.ProtectChat || draft.Server != saved.Server || !draft.Domains.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(saved.Domains)
-            || !draft.Apps.SequenceEqual(saved.Apps);
+            || !draft.Apps.SequenceEqual(saved.Apps, StringComparer.OrdinalIgnoreCase)
+            || !draft.ListedApps!.SequenceEqual(saved.ListedApps ?? saved.Apps, StringComparer.OrdinalIgnoreCase);
         Feedback.Classes.Set("pending",SaveButton.IsEnabled);
         Feedback.Text = SaveButton.IsEnabled ? "●  Есть несохранённые изменения" : "Все изменения сохранены";
     }
@@ -230,7 +240,7 @@ public partial class MainWindow : Window
             var host = Profile.Domain(input);
             var match = PacServer.Domains(saved).Where(d => host == d || host.EndsWith("." + d, StringComparison.Ordinal))
                 .OrderByDescending(d => d.Length).FirstOrDefault();
-            PreviewTitle.Text = match == null ? "Напрямую" : saved.Enabled ? "Через VPN" : "Блокировка при работающей службе";
+            PreviewTitle.Text = match == null ? "Напрямую" : saved.Enabled ? "Через VPN" : "VPN выключен";
             PreviewDetail.Text = match == null ? "Для этого домена нет отдельного правила." : $"Совпало правило для {match}";
         } catch (Exception e) when (e is FormatException or ArgumentException) {
             PreviewTitle.Text = "Проверьте адрес";

@@ -2,6 +2,7 @@
         xmlns:ui="using:ClaudeSplit" x:Class="ClaudeSplit.MainWindow" Title="Tessera" FontFamily="Segoe UI" FontSize="14" Foreground="#F6EFF6" Width="1040" Height="760"
         MinWidth="790" MinHeight="570" Background="#07070A" WindowStartupLocation="CenterScreen">
   <Window.Resources>
+ <ui:DisclosureRotation x:Key="DisclosureRotation"/>
  <SolidColorBrush x:Key="TesseraAccent">#F06B9B</SolidColorBrush>
  <SolidColorBrush x:Key="TesseraAccentTint">#3C1A2C</SolidColorBrush>
  <SolidColorBrush x:Key="TesseraAction">#402032</SolidColorBrush>
@@ -13,12 +14,12 @@
   <Setter Property="Template">
    <ControlTemplate>
     <StackPanel>
-     <Border Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7">
+     <Border Name="Row" Background="Transparent" CornerRadius="7">
       <Grid ColumnDefinitions="27,*" Margin="4,0,6,0" MinHeight="34">
        <Path Name="GroupChevron" IsVisible="{Binding IsGroup}" Width="11" Height="12" Data="M 3,1 L 8,6 3,11"
              Stretch="None" Stroke="{DynamicResource TesseraNavAccent}" StrokeThickness="1.7" StrokeLineCap="Round"
-             HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransform="rotate(0deg)">
-        <Path.Transitions><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18"/></Transitions></Path.Transitions>
+             HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="50%,50%" RenderTransform="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource DisclosureRotation}}">
+        <Path.Transitions><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.09"/></Transitions></Path.Transitions>
        </Path>
        <ContentPresenter Name="PART_HeaderPresenter" Grid.Column="1" Content="{TemplateBinding Header}"
            ContentTemplate="{TemplateBinding HeaderTemplate}" VerticalAlignment="Center" HorizontalContentAlignment="Stretch"/>
@@ -32,10 +33,9 @@
   </Setter>
   <Style Selector="^ /template/ Border#Row:pointerover"><Setter Property="Background" Value="#3A2D42"/></Style>
   <Style Selector="^:selected /template/ Border#Row, ^:selected:pointerover /template/ Border#Row">
-   <Setter Property="Background" Value="{DynamicResource TesseraAccentTint}"/><Setter Property="BorderBrush" Value="{DynamicResource TesseraAccent}"/>
+   <Setter Property="Background" Value="{DynamicResource TesseraAccentTint}"/>
   </Style>
-  <Style Selector="^:focus-visible /template/ Border#Row"><Setter Property="BorderBrush" Value="{DynamicResource TesseraAccent}"/></Style>
-  <Style Selector="^:expanded /template/ Path#GroupChevron"><Setter Property="RenderTransform" Value="rotate(90deg)"/></Style>
+  <Style Selector="^:focus-visible /template/ Border#Row"><Setter Property="Background" Value="{DynamicResource TesseraAccentTint}"/></Style>
  </ControlTheme>
  <SolidColorBrush x:Key="TesseraPanel">#D1110E18</SolidColorBrush>
  <SolidColorBrush x:Key="TesseraSidePanel">#F114101A</SolidColorBrush>
@@ -104,10 +104,18 @@
     <Style Selector="TextBlock.pending"><Setter Property="Foreground" Value="#FFD8AB"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
     <Style Selector="ComboBox.editor, Button.editor, TextBox.editor"><Setter Property="Height" Value="42"/><Setter Property="VerticalAlignment" Value="Stretch"/></Style>
     <Style Selector="TextBox:focus-within /template/ Border#PART_BorderElement, ComboBox:focus-visible /template/ Border#Background"><Setter Property="BorderBrush" Value="{DynamicResource TesseraNavAccent}"/></Style>
-    <Style Selector="Button.group-hit, Button.group-hit:pointerover, Button.group-hit:pressed">
-      <Setter Property="Padding" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/>
+    <Style Selector="Button.group-hit">
+      <Setter Property="FocusAdorner" Value="{x:Null}"/>
+      <Setter Property="Template"><ControlTemplate>
+        <Grid Background="Transparent">
+         <Border Name="GroupKeyboardFocus" Width="2" Margin="1,6,0,6" HorizontalAlignment="Left"
+                 Background="{DynamicResource TesseraNavAccent}" IsVisible="False"/>
+        </Grid>
+      </ControlTemplate></Setter>
     </Style>
-    <Style Selector="Button.group-hit:focus-visible"><Setter Property="BorderBrush" Value="{DynamicResource TesseraNavAccent}"/></Style>
+    <Style Selector="Button.group-hit:focus-visible /template/ Border#GroupKeyboardFocus">
+      <Setter Property="IsVisible" Value="True"/>
+    </Style>
 </Window.Styles>
   <Grid><ui:TileField Name="Tiles"/><Grid Margin="24,18" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
     <StackPanel Orientation="Horizontal" Spacing="10">
@@ -140,7 +148,6 @@
    <Button Name="NavDomains" Classes="nav" Tag="2" Content="Сервисы и домены" Click="Navigate"/>
    <Button Name="NavGuard" Classes="nav" Tag="4" Content="Защита приложений" Click="Navigate"/>
    <Button Name="NavZapret" Classes="nav" Tag="5" Content="Zapret" Click="Navigate"/>
-   <Button Name="NavCheck" Classes="nav" Tag="6" Content="Проверка" Click="Navigate"/>
   </StackPanel></ScrollViewer>
   <Button Name="NavSettings" Grid.Row="1" Classes="nav" Tag="3" Content="Настройки" Click="Navigate"/>
  </Grid>
@@ -176,12 +183,21 @@
 
 
 
-      <Border Name="PageDomains" IsVisible="False"><Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="20,14,16,12">
+      <Border Name="PageDomains" IsVisible="False"><Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8" Margin="20,14,16,12">
         <StackPanel Spacing="6"><TextBlock Text="Сервисы через VPN" FontSize="21" FontWeight="SemiBold"/>
 <WrapPanel><CheckBox Name="ClaudeSites" Content="Claude" Margin="0,0,20,0"/><CheckBox Name="ChatSites" Content="ChatGPT" Margin="0,0,20,0"/><CheckBox Name="GeminiSites" Content="Gemini"/></WrapPanel></StackPanel>
         <TextBlock Grid.Row="1" Classes="detail" Text="Свои домены · по одному на строку, включая поддомены."/>
         <TextBox Grid.Row="2" Name="DomainBox" AcceptsReturn="True" TextWrapping="Wrap" Watermark="example.com"/>
-      </Grid></Border>
+       <Expander Grid.Row="3" Header="Проверить маршрут" HorizontalAlignment="Stretch">
+  <StackPanel Spacing="6" Margin="4,0,4,8">
+   <TextBlock Classes="detail" Text="Какое правило применится в браузере с системным прокси. Проверка по сохранённому списку доменов."/>
+   <TextBox Name="Lookup" Watermark="Домен или ссылка" MaxLength="2048"/>
+   <Border Name="PreviewPanel" Background="{DynamicResource TesseraInput}" CornerRadius="8" Padding="10" IsVisible="False">
+    <StackPanel Spacing="3"><TextBlock Name="PreviewTitle" FontWeight="SemiBold"/><TextBlock Name="PreviewDetail" Classes="detail"/></StackPanel>
+   </Border>
+  </StackPanel>
+ </Expander>
+</Grid></Border>
       <Border Name="PageSettings" IsVisible="False"><ScrollViewer><StackPanel Margin="20,14,16,12" Spacing="12">
 <TextBlock Text="Настройки" FontSize="26" FontWeight="SemiBold"/>
 <StackPanel Spacing="8">
@@ -247,13 +263,20 @@
    <Button Content="Добавить EXE…" Click="PickApp" Margin="0,0,8,0"/>
    <Button Name="RemoveButton" Content="Убрать" IsEnabled="False" Click="RemoveApp"/>
   </WrapPanel>
-  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="Добавление создаёт правило блокировки прямого выхода. Маршрут задаётся отдельно через PAC." Classes="detail"/>
+  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="Для каждого EXE можно включить блокировку прямого выхода. Маршруты задаются отдельно через PAC." Classes="detail"/>
  </Grid>
  <ListBox Grid.Row="3" Name="AppsList" MinHeight="44" SelectionChanged="AppSelectionChanged">
-  <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="2,3" Spacing="2">
-   <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-   <TextBlock Text="{Binding Path}" Classes="detail" TextWrapping="Wrap"/>
-  </StackPanel></DataTemplate></ListBox.ItemTemplate>
+  <ListBox.ItemTemplate><DataTemplate>
+   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="2,4,8,4">
+    <StackPanel Spacing="2">
+     <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+     <TextBlock Text="{Binding Path}" Classes="detail" TextWrapping="Wrap"/>
+    </StackPanel>
+    <CheckBox Grid.Column="1" Content="Блокировать прямой выход" IsChecked="{Binding Protect, Mode=TwoWay}"
+              VerticalAlignment="Center" Click="AppProtectionChanged"/>
+   </Grid>
+  </DataTemplate></ListBox.ItemTemplate>
+
  </ListBox>
  <Grid Grid.Row="4" ColumnDefinitions="Auto,*" ColumnSpacing="12">
   <Button Content="Проверить брандмауэр" Click="InspectGuard" VerticalAlignment="Top"/>
@@ -268,14 +291,7 @@
 <Border Background="#213338" Padding="14" CornerRadius="10"><TextBlock Name="ZapStatus"/></Border>
 <ComboBox Name="ZapPreset" MinWidth="240"/><WrapPanel><Button Name="UpdateZap" Content="Обновить из Flowseal" Click="UpdateZapret" Margin="0,0,8,0"/><Button Content="Тест YouTube и Discord" Click="CheckZapret"/></WrapPanel><TextBlock Name="ZapDetails" Classes="detail"/><StackPanel Orientation="Horizontal" Spacing="8"><Button Name="StartZap" Content="Запустить" Click="ZapClick"/><Button Name="StopZap" Content="Остановить" Click="ZapClick"/></StackPanel>
 </StackPanel></Border>
-<Border Name="PageCheck" IsVisible="False"><ScrollViewer><StackPanel Margin="20,14,16,12" Spacing="10">
-        <TextBlock Text="Куда пойдёт запрос?" FontSize="19" FontWeight="SemiBold"/>
-        <TextBlock Classes="detail" Text="Прогноз для обычного браузера по сохранённым правилам. Если сам браузер добавлен в VPN, действует правило приложения."/>
-        <TextBox Name="Lookup" Watermark="Домен или ссылка" MaxLength="2048"/>
-        <Border Name="PreviewPanel" Background="#202D34" CornerRadius="8" Padding="12" IsVisible="False">
-          <StackPanel Spacing="4"><TextBlock Name="PreviewTitle" FontWeight="SemiBold"/><TextBlock Name="PreviewDetail" Classes="detail"/></StackPanel>
-        </Border>
-      </StackPanel></ScrollViewer></Border>
+
 
 
 

@@ -31,7 +31,7 @@ internal static class Program
                 Console.WriteLine($"Subscriptions: {subscriptions}. Cached: {cached}. Online: {online}.");
             } catch(Exception) { Environment.ExitCode=1; }
         } else if (args is ["--download-flowseal"]) {
-            try { Console.WriteLine(ZapretRelease.Download().GetAwaiter().GetResult()); }
+            try { var result=ZapretRelease.Download().GetAwaiter().GetResult(); Console.WriteLine($"{result.Version}: {(result.Updated ? "updated" : "unchanged")}"); }
             catch(Exception e) { Console.Error.WriteLine(e.Message); Environment.ExitCode=1; }
         } else if (args is ["--stop-flowseal",var root] && OperatingSystem.IsWindows()) {
             try { ZapretRelease.Stop(root); } catch(Exception) { Environment.ExitCode=1; }
