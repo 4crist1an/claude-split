@@ -272,7 +272,7 @@ $chkCodex.Size = New-Object System.Drawing.Size(520, 24)
 $chkCodex.ForeColor = [System.Drawing.Color]::White
 $pageSet.Controls.Add($chkCodex)
 
-$lblCodexHint = New-Label $pageSet 'Для Codex CLI пропишет HTTP(S)_PROXY в переменные пользователя. Перезапусти терминал после включения.' 12 166 556 8 ([System.Drawing.Color]::FromArgb(150, 160, 180)) 44
+$lblCodexHint = New-Label $pageSet 'Создаст Codex (VPN).cmd — запускай Codex через него. Глобальные переменные не меняются.' 12 166 556 8 ([System.Drawing.Color]::FromArgb(150, 160, 180)) 44
 
 $btnSaveSettings = New-Button $pageSet 'Сохранить настройки' 12 218 200
 
@@ -746,19 +746,22 @@ function Get-StartupPath { Join-Path ([Environment]::GetFolderPath('Startup')) '
 # чтобы могло показать UAC-запрос для zapret (UAC-токен — единственный,
 # с которым WinDivert реально открывает фильтр).
 function Set-UserProxyEnv([bool]$on) {
+    # Глобальные HTTP_PROXY/HTTPS_PROXY НЕ выставляем: они ломают другие приложения
+    # (Roblox, launcher-ы и т.п. начинают ходить через туннель). Вместо этого — launcher для Codex.
     $proxy = 'http://127.0.0.1:10809'
     $noProxy = 'localhost,127.0.0.1,::1'
+    foreach ($n in @('HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY')) {
+        $cur = [Environment]::GetEnvironmentVariable($n, 'User')
+        if ($cur -eq $proxy -or $cur -eq $noProxy) { [Environment]::SetEnvironmentVariable($n, $null, 'User') }
+    }
+    $dir = Join-Path $env:LOCALAPPDATA 'claude-vpn'
+    $cmd = Join-Path $dir 'Codex (VPN).cmd'
     if ($on) {
-        [Environment]::SetEnvironmentVariable('HTTP_PROXY', $proxy, 'User')
-        [Environment]::SetEnvironmentVariable('HTTPS_PROXY', $proxy, 'User')
-        [Environment]::SetEnvironmentVariable('NO_PROXY', $noProxy, 'User')
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $body = "@echo off`r`nset `"HTTP_PROXY=$proxy`"`r`nset `"HTTPS_PROXY=$proxy`"`r`nset `"NO_PROXY=$noProxy`"`r`ncodex %*`r`n"
+        [IO.File]::WriteAllText($cmd, $body, (New-Object System.Text.UTF8Encoding($false)))
     }
-    else {
-        foreach ($n in @('HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY')) {
-            $cur = [Environment]::GetEnvironmentVariable($n, 'User')
-            if ($cur -eq $proxy -or $cur -eq $noProxy) { [Environment]::SetEnvironmentVariable($n, $null, 'User') }
-        }
-    }
+    else { Remove-Item -LiteralPath $cmd -Force -ErrorAction SilentlyContinue }
 }
 
 function Set-Autostart([bool]$on) {

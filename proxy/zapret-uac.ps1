@@ -17,6 +17,9 @@ if (-not (Test-Path $bat)) { Log ('uac-run: нет пресета ' + $Preset); 
 
 $text = Get-Content -LiteralPath $bat -Raw
 $text = $text -replace 'start\s+"[^"]*"\s*/min\s+', ''
+# не даём пресету открывать браузер с проверкой обновлений zapret
+$text = $text -replace '(?im)^\s*call\s+service\.bat\s+check_updates.*$', ''
+$text = $text -replace '(?im)^\s*start\s+"[^"]*"\s+https?://.*$', ''
 $tmp = Join-Path $zdir '_run_current.bat'
 [System.IO.File]::WriteAllText($tmp, $text, [System.Text.Encoding]::Default)
 
