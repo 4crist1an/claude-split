@@ -86,7 +86,7 @@ public partial class MainWindow : Window
         var selectedName=catalog.Nodes.FirstOrDefault(node=>node.Address==saved.Server)?.Name;
         if(!string.IsNullOrWhiteSpace(selectedName)) Endpoint.Text = $"{selectedName}  ·  {Endpoint.Text}";
         LocalProxy.Text="";
-        ConfigureTelegram.IsEnabled=false;
+        ConfigureTelegram.IsEnabled=CopyAppProxy.IsEnabled=false;
         Toggle.Content = saved.Enabled ? "Выключить VPN" : "Включить VPN";
         if (OperatingSystem.IsWindows() && !saved.Enabled && pacRevision != saved.Revision) {
             try { PacServer.Apply(saved,false); pacRevision=saved.Revision; } catch (UnauthorizedAccessException) { }
@@ -112,13 +112,21 @@ public partial class MainWindow : Window
                 }
                 ConnectionTitle.Text = !saved.Enabled ? "VPN выключен" : status.UpstreamHealthy == true ? "VPN подключён"
                     : status.UpstreamHealthy == false ? "Ошибка подключения к серверу" : "Работа сервера не подтверждена";
-                if(saved.Enabled) { localProxyPort=status.ProxyPort; LocalProxy.Text=$"SOCKS5 / HTTP · 127.0.0.1:{localProxyPort}"; ConfigureTelegram.IsEnabled=true; }
+                if(saved.Enabled) { localProxyPort=status.ProxyPort; LocalProxy.Text=$"SOCKS5 / HTTP · 127.0.0.1:{localProxyPort}"; ConfigureTelegram.IsEnabled=CopyAppProxy.IsEnabled=true; }
                 State.Text = status.Message;
             }
         } catch (IOException) { State.Text = "Служба недоступна · защита не подтверждена"; }
           catch (Exception) { State.Text = "Не удалось прочитать состояние службы"; }
     }
     private int localProxyPort;
+    private async void CopyAppProxyAddress(object? sender, RoutedEventArgs e) {
+        if (!CopyAppProxy.IsEnabled || Clipboard is not { } clipboard) return;
+        var address = $"127.0.0.1:{localProxyPort}";
+        await clipboard.SetTextAsync(address);
+        bool spotify = AppsList.SelectedItem is AppEntry row && row.Name.StartsWith("Spotify", StringComparison.OrdinalIgnoreCase);
+        Feedback.Text = spotify ? $"Скопировано {address}. В Spotify открой Edit → Preferences → Proxy и укажи адрес в полях HTTP."
+            : $"Скопировано {address}. Укажи его в настройках SOCKS5 или HTTP приложения.";
+    }
     private void OpenTelegramProxy(object? sender, RoutedEventArgs e) {
         if(!ConfigureTelegram.IsEnabled) return;
         try {
@@ -154,7 +162,8 @@ public partial class MainWindow : Window
     private (CheckBox Box,string[] Domains)[] Presets() => [
         (ClaudeSites, ["claude.ai","anthropic.com"]),
         (ChatSites, ["chatgpt.com","openai.com","oaistatic.com","oaiusercontent.com","chatgpt.livekit.cloud"]),
-        (GeminiSites, ["gemini.google.com","generativelanguage.googleapis.com"])];
+        (GeminiSites, ["gemini.google.com","generativelanguage.googleapis.com"]),
+        (SpotifySites, ["spotify.com","scdn.co","spotifycdn.com","spotifycdn.net"])];
 
     private void LoadDomains() {
         var remaining = saved.Domains.ToHashSet(StringComparer.OrdinalIgnoreCase);

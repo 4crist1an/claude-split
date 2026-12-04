@@ -9,6 +9,29 @@
  <SolidColorBrush x:Key="TesseraActionHover">#57283F</SolidColorBrush>
  <SolidColorBrush x:Key="TesseraActionPressed">#6C304B</SolidColorBrush>
  <SolidColorBrush x:Key="TesseraActionBorder">#6B3753</SolidColorBrush>
+ <ControlTheme x:Key="TesseraListItem" TargetType="ListBoxItem">
+  <Setter Property="Foreground" Value="#F6EFF6"/>
+  <Setter Property="Background" Value="Transparent"/>
+  <Setter Property="Padding" Value="12,5"/>
+  <Setter Property="Template">
+   <ControlTemplate>
+    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+     <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+         ContentTemplate="{TemplateBinding ContentTemplate}" Foreground="{TemplateBinding Foreground}"
+         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"/>
+    </Border>
+   </ControlTemplate>
+  </Setter>
+  <Style Selector="^:pointerover, ^:focus-visible">
+   <Setter Property="Background" Value="{DynamicResource TesseraActionHover}"/>
+  </Style>
+  <Style Selector="^:selected">
+   <Setter Property="Background" Value="{DynamicResource TesseraAccentTint}"/>
+  </Style>
+  <Style Selector="^:pressed, ^:selected:pointerover">
+   <Setter Property="Background" Value="{DynamicResource TesseraActionPressed}"/>
+  </Style>
+ </ControlTheme>
  <ControlTheme x:Key="ConnectionTreeItem" TargetType="TreeViewItem">
   <Setter Property="IsExpanded" Value="True"/>
   <Setter Property="Template">
@@ -116,6 +139,9 @@
     <Style Selector="Button.group-hit:focus-visible /template/ Border#GroupKeyboardFocus">
       <Setter Property="IsVisible" Value="True"/>
     </Style>
+    <Style Selector="ListBox, ComboBox">
+      <Setter Property="ItemContainerTheme" Value="{StaticResource TesseraListItem}"/>
+    </Style>
 </Window.Styles>
   <Grid><ui:TileField Name="Tiles"/><Grid Margin="24,18" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
     <StackPanel Orientation="Horizontal" Spacing="10">
@@ -187,7 +213,7 @@
 
       <Border Name="PageDomains" IsVisible="False"><Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="20,14,16,12">
         <StackPanel Spacing="6"><TextBlock Text="Сервисы через VPN" FontSize="21" FontWeight="SemiBold"/>
-<WrapPanel><CheckBox Name="ClaudeSites" Content="Claude" Margin="0,0,20,0"/><CheckBox Name="ChatSites" Content="ChatGPT" Margin="0,0,20,0"/><CheckBox Name="GeminiSites" Content="Gemini"/></WrapPanel></StackPanel>
+<WrapPanel><CheckBox Name="ClaudeSites" Content="Claude" Margin="0,0,20,0"/><CheckBox Name="ChatSites" Content="ChatGPT" Margin="0,0,20,0"/><CheckBox Name="GeminiSites" Content="Gemini" Margin="0,0,20,0"/><CheckBox Name="SpotifySites" Content="Spotify Web"/></WrapPanel></StackPanel>
         <TextBlock Grid.Row="1" Classes="detail" Text="Укажи основной домен. Его поддомены применяются автоматически."/>
         <TextBox Grid.Row="2" Name="DomainBox" AcceptsReturn="True" TextWrapping="Wrap" Watermark="example.com"/>
 
@@ -243,7 +269,7 @@
       <Border Name="PageApps" IsVisible="False"><Grid Margin="20,14" RowDefinitions="Auto,*,Auto" RowSpacing="12">
  <StackPanel Spacing="6">
   <TextBlock Text="Приложения" FontSize="24" FontWeight="SemiBold"/>
-  <TextBlock Text="Список приложений для защиты. Telegram подключается через встроенную настройку SOCKS5." Classes="detail"/>
+  <TextBlock Text="Управляй защитой EXE или используй адрес прокси в сетевых настройках приложения." Classes="detail"/>
  </StackPanel>
  <ListBox Grid.Row="1" Name="AppsList" MinHeight="44" SelectionChanged="AppSelectionChanged">
   <ListBox.ItemTemplate><DataTemplate>
@@ -254,7 +280,7 @@
   </DataTemplate></ListBox.ItemTemplate>
  </ListBox>
  <WrapPanel Grid.Row="2">
-  <Button Name="ConfigureTelegram" Content="Прокси в Telegram" Click="OpenTelegramProxy" Margin="0,0,8,0"/><Button Content="Добавить EXE…" Click="PickApp" Margin="0,0,8,0"/>
+  <Button Name="CopyAppProxy" Content="Скопировать адрес прокси" Click="CopyAppProxyAddress" Margin="0,0,8,0"/><Button Name="ConfigureTelegram" Content="Прокси в Telegram" Click="OpenTelegramProxy" Margin="0,0,8,0"/><Button Content="Добавить EXE…" Click="PickApp" Margin="0,0,8,0"/>
   <Button Name="RemoveButton" Content="Убрать из списка" IsEnabled="False" Click="RemoveApp"/>
  </WrapPanel>
 </Grid></Border>
