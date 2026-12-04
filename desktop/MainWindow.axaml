@@ -213,7 +213,7 @@
 
       <Border Name="PageDomains" IsVisible="False"><Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="20,14,16,12">
         <StackPanel Spacing="6"><TextBlock Text="Сервисы через VPN" FontSize="21" FontWeight="SemiBold"/>
-<WrapPanel><CheckBox Name="ClaudeSites" Content="Claude" Margin="0,0,20,0"/><CheckBox Name="ChatSites" Content="ChatGPT" Margin="0,0,20,0"/><CheckBox Name="GeminiSites" Content="Gemini" Margin="0,0,20,0"/><CheckBox Name="SpotifySites" Content="Spotify Web"/></WrapPanel></StackPanel>
+<WrapPanel><CheckBox Name="ClaudeSites" Content="Claude" Margin="0,0,20,0"/><CheckBox Name="ChatSites" Content="ChatGPT" Margin="0,0,20,0"/><CheckBox Name="GeminiSites" Content="Gemini"/></WrapPanel></StackPanel>
         <TextBlock Grid.Row="1" Classes="detail" Text="Укажи основной домен. Его поддомены применяются автоматически."/>
         <TextBox Grid.Row="2" Name="DomainBox" AcceptsReturn="True" TextWrapping="Wrap" Watermark="example.com"/>
 

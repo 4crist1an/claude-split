@@ -162,8 +162,7 @@ public partial class MainWindow : Window
     private (CheckBox Box,string[] Domains)[] Presets() => [
         (ClaudeSites, ["claude.ai","anthropic.com"]),
         (ChatSites, ["chatgpt.com","openai.com","oaistatic.com","oaiusercontent.com","chatgpt.livekit.cloud"]),
-        (GeminiSites, ["gemini.google.com","generativelanguage.googleapis.com"]),
-        (SpotifySites, ["spotify.com","scdn.co","spotifycdn.com","spotifycdn.net"])];
+        (GeminiSites, ["gemini.google.com","generativelanguage.googleapis.com"])];
 
     private void LoadDomains() {
         var remaining = saved.Domains.ToHashSet(StringComparer.OrdinalIgnoreCase);
