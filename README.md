@@ -34,4 +34,4 @@ Tessera задаёт системные правила Windows через PAC. �
 dotnet run --project packaging -- build win-x64
 ```
 
-Пакет появится в `artifacts/packages`. Распакуйте его и передайте пути к `Tessera.exe` и `sing-box.exe` команде `dotnet run --project packaging -- test`. Тест проверяет конфигурацию прокси, правила PAC и соединение SOCKS5. [Техническое задание](docs/TZ-V2.md).
+Пакет появится в `artifacts/packages`. Распакуйте его и передайте пути к `Tessera.exe` и `sing-box.exe` команде `dotnet run --project packaging -- test`. Тест проверяет конфигурацию прокси, правила PAC и соединение SOCKS5.
