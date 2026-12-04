@@ -116,13 +116,27 @@ internal static class ZapretRelease
     }
 
     public static void Start(string preset) {
-        if(!Presets().Contains(preset) || !System.Text.RegularExpressions.Regex.IsMatch(preset,@"^general[ A-Za-z0-9()._-]*\.bat$"))
-            throw new IOException("Выбери пресет Flowseal.");
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe")) {
-            WorkingDirectory=Root,UseShellExecute=true,Verb="runas",Arguments="/d /c call \""+preset+"\""
+        ValidatePreset(preset);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) {
+            UseShellExecute=true, Verb="runas", ArgumentList={"--start-flowseal",preset}
         })?.Dispose();
     }
 
+    internal static async Task StartElevated(string preset) {
+        ValidatePreset(preset);
+        var info=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe")) {
+            WorkingDirectory=Root, UseShellExecute=false, CreateNoWindow=true,
+            Arguments="/d /c call \""+preset+"\" > launch.log 2>&1"
+        };
+        using var launcher=System.Diagnostics.Process.Start(info) ?? throw new IOException("Не удалось запустить пресет.");
+        await launcher.WaitForExitAsync();
+        if(launcher.ExitCode!=0) throw new IOException("Flowseal завершился с кодом " + launcher.ExitCode);
+    }
+
+    private static void ValidatePreset(string preset) {
+        if(!Presets().Contains(preset) || !System.Text.RegularExpressions.Regex.IsMatch(preset,@"^general[ A-Za-z0-9()._-]*\.bat$"))
+            throw new IOException("Выбери пресет Flowseal.");
+    }
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     private static extern Microsoft.Win32.SafeHandles.SafeProcessHandle OpenProcess(int access,bool inherit,int id);
     [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]

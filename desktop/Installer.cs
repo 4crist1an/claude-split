@@ -17,6 +17,45 @@ internal static class Installer
     public static bool Packaged => File.Exists(SourceEngine);
     public static bool Registered => File.Exists(Path.Combine(Engine.Root, "profile-path.txt"));
 
+    private const string ServiceProtocol = "2";
+    private static string ProtocolFile => Path.Combine(Engine.Root,"service-version.txt");
+    public static bool RequiresServiceUpgrade => OperatingSystem.IsWindows() && Registered && Packaged && !CurrentService();
+
+    private static bool CurrentService() {
+        try { return File.ReadAllText(ProtocolFile).Trim() == ServiceProtocol; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    [SupportedOSPlatform("windows")]
+    public static void UpgradeService() {
+        if (!Registered || !Packaged) throw new IOException("Служба или пакет не найдены.");
+        using var service = new System.ServiceProcess.ServiceController("TesseraRouting");
+        var installed = Path.Combine(Engine.Root,"app","Tessera.exe");
+        var incoming = installed+".incoming";
+        var previous = installed+".previous";
+        File.Copy(Exe,incoming,true);
+        try {
+            if (service.Status != System.ServiceProcess.ServiceControllerStatus.Stopped) {
+                if (service.Status != System.ServiceProcess.ServiceControllerStatus.StopPending) service.Stop();
+                service.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(20));
+            }
+            File.Replace(incoming,installed,previous);
+            try {
+                if (service.StartType == System.ServiceProcess.ServiceStartMode.Disabled)
+                    Run(Path.Combine(Environment.SystemDirectory,"sc.exe"), "config", "TesseraRouting", "start=", "demand")
+                        .GetAwaiter().GetResult();
+                service.Start();
+                service.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running,TimeSpan.FromSeconds(20));
+            } catch {
+                service.Refresh();
+                if (service.Status == System.ServiceProcess.ServiceControllerStatus.Stopped) File.Move(previous,installed,true);
+                throw;
+            }
+            Profile.Write(ProtocolFile,ServiceProtocol);
+            File.Delete(previous);
+        } finally { File.Delete(incoming); }
+    }
     public static async Task InstallAsync()
     {
         if (!Packaged) throw new IOException("Распакуйте полный пакет приложения.");
@@ -31,6 +70,10 @@ internal static class Installer
                     "do shell script ((quoted form of (item 1 of argv)) & \" --install-service \" & (quoted form of (item 2 of argv))) with administrator privileges\nend run";
                 await Run("/usr/bin/osascript", "-e", elevate, Exe, Profile.UserFile);
             }
+        }
+        if (RequiresServiceUpgrade) {
+            await Run(new ProcessStartInfo(Exe) { UseShellExecute=true, Verb="runas", ArgumentList={"--upgrade-service"} });
+            return;
         }
         if (OperatingSystem.IsWindows()) RegisterWindowsUser();
         else {
@@ -106,6 +149,7 @@ internal static class Installer
                     "start=", "auto", "DisplayName=", "Tessera routing");
                 registered = true;
                 await Run(sc, "start", "TesseraRouting");
+                Profile.Write(ProtocolFile,ServiceProtocol);
             } else {
                 WriteResource("service.plist", daemon, false);
                 plistCreated = true;

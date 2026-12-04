@@ -149,6 +149,12 @@ public partial class MainWindow
 
         static Color Ink(Color fill) => Luminance(fill) > .179 ? Colors.Black : Colors.White;
         var pressed = Mix(accent, Colors.White, .12);
+        var selection=Mix(dark,accent,.32);
+        Apply(selection,"ListBoxItemBackgroundSelected","ComboBoxItemBackgroundSelected",
+            "ListBoxItemBackgroundSelectedUnfocused","SystemControlHighlightListAccentLowBrush");
+        Apply(Mix(dark,accent,.41),"ListBoxItemBackgroundSelectedPointerOver","ListBoxItemBackgroundSelectedPressed",
+            "ComboBoxItemBackgroundSelectedPointerOver","ComboBoxItemBackgroundSelectedPressed","SystemControlHighlightListAccentMediumBrush");
+        Apply(Colors.White,"ListBoxItemForegroundSelected","ComboBoxItemForegroundSelected");
         Resources["SystemAccentColor"] = accent;
 
         Apply(accent, "CheckBoxCheckBackgroundFillChecked", "SliderTrackValueFill", "SliderThumbBackground");

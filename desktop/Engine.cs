@@ -7,7 +7,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace ClaudeSplit;
 
-record EngineStatus(string Message, string? Revision, DateTimeOffset Time, int PacPort=18080, int ProxyPort=10809);
+record EngineStatus(string Message, string? Revision, DateTimeOffset Time, int PacPort=18080, int ProxyPort=10809, bool? UpstreamHealthy=null);
 sealed class Engine : BackgroundService
 {
     public static string Root => OperatingSystem.IsWindows()
@@ -28,10 +28,15 @@ sealed class Engine : BackgroundService
         var binary = Path.Combine(Root, OperatingSystem.IsWindows() ? "sing-box.exe" : "sing-box");
         api.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secret);
         var guard = OperatingSystem.IsWindows() ? new WindowsGuard() : null;
-        string? applied = null;
-        string? pending = null;
+        bool? upstreamHealthy = null;
+        DateTimeOffset nextProbe = DateTimeOffset.MinValue;
+        string? runningServer = null;
         pacPort = Available(18080,18081);
         proxyPort = Available(10809,10810);
+        using var network = new HttpClient(new HttpClientHandler {
+            Proxy = new System.Net.WebProxy("127.0.0.1", proxyPort),
+            AllowAutoRedirect = false
+        }) { Timeout = TimeSpan.FromSeconds(5) };
         var pac = PacServer.Serve(() => Profile.Read(profilePath),pacPort,proxyPort,token);
         try {
             while (!token.IsCancellationRequested) {
@@ -43,13 +48,13 @@ sealed class Engine : BackgroundService
                         if (child is { HasExited: false }) { child.Kill(true); await child.WaitForExitAsync(token); }
                         child?.Dispose();
                         child = null;
-                        pending = null;
+                        runningServer = null;
                         Report("VPN выключен",profile.Revision);
                         await Task.Delay(2000,token);
                         continue;
                     }
-                    if (child is null || child.HasExited || pending != profile.Revision) {
-                        applied = null;
+                    if (child is null || child.HasExited || runningServer != profile.Server) {
+                        upstreamHealthy = null; nextProbe = DateTimeOffset.MinValue;
                         Profile.Write(config, Routing.Config(profile, secret, proxyPort), true);
                         using var check = Process.Start(new ProcessStartInfo(binary) {
                             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Root,
@@ -68,16 +73,18 @@ sealed class Engine : BackgroundService
                             ArgumentList = { "run", "-c", config }
                         };
                         child = Process.Start(start) ?? throw new IOException();
-                        pending = profile.Revision;
+                        runningServer = profile.Server;
                     }
                     using var ping = await api.GetAsync("version", token);
                     ping.EnsureSuccessStatusCode();
                     if (child.HasExited) throw new IOException();
                     File.Delete(config);
-                    applied = pending;
-
-                    Report(profile.Enabled ? "Правила маршрутизации применены" :
-                        "Движок блокирует выбранные приложения и домены", applied);
+                    if (DateTimeOffset.UtcNow >= nextProbe) {
+                        upstreamHealthy = await CheckUpstream(network, token);
+                        nextProbe = DateTimeOffset.UtcNow.AddSeconds(upstreamHealthy == true ? 20 : 8);
+                    }
+                    Report(upstreamHealthy == true ? "Запрос через сервер прошёл"
+                        : "Прокси запущен, сервер не пропускает проверочный запрос", profile.Revision, upstreamHealthy);
                 } catch (Exception ex) when (!token.IsCancellationRequested) {
                     Report(ex.Message == "Порт PAC занят." ? ex.Message : ex is FormatException ? "Профиль содержит ошибку" :
                         "Движок недоступен или не подтвердил правила", null);
@@ -99,6 +106,16 @@ sealed class Engine : BackgroundService
         catch(System.Net.Sockets.SocketException) { return backup; }
     }
 
-    void Report(string message, string? revision) => Profile.Write(StatusFile,
-        JsonSerializer.Serialize(new EngineStatus(message, revision, DateTimeOffset.UtcNow,pacPort,proxyPort)));
+    internal static async Task<bool> CheckUpstream(HttpClient network, CancellationToken token) {
+        try {
+            using var response = await network.GetAsync("https://cp.cloudflare.com/generate_204",
+                HttpCompletionOption.ResponseHeadersRead, token);
+            return response.StatusCode == System.Net.HttpStatusCode.NoContent;
+        } catch (Exception ex) when (!token.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException) {
+            return false;
+        }
+    }
+
+    void Report(string message, string? revision, bool? healthy=null) => Profile.Write(StatusFile,
+        JsonSerializer.Serialize(new EngineStatus(message, revision, DateTimeOffset.UtcNow,pacPort,proxyPort,healthy)));
 }

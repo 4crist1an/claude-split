@@ -58,8 +58,9 @@ public partial class MainWindow : Window
     private async void InstallClick(object? sender, RoutedEventArgs args) {
         InstallButton.IsEnabled = false;
         try {
+            bool isUpgrade=Installer.RequiresServiceUpgrade;
             await Installer.InstallAsync();
-            if (OperatingSystem.IsWindows()) Startup.IsChecked = true;
+            if (!isUpgrade && OperatingSystem.IsWindows()) Startup.IsChecked = true;
             Feedback.Text = "Служба установлена";
         } catch (Exception e) { Feedback.Text = e.Message; }
         finally { InstallButton.IsEnabled = true; Refresh(); }
@@ -74,19 +75,25 @@ public partial class MainWindow : Window
                 : state.External ? "Работает другая установка zapret"
                 : core!=null ? $"Ядро {core} готово к запуску" : "Пакет Flowseal не установлен";
         }
-        InstallButton.IsVisible = Installer.Packaged && !Installer.Registered;
+        var upgrade=Installer.RequiresServiceUpgrade;
+        InstallButton.Content=upgrade ? "Обновить службу" : "Установить службу";
+        InstallButton.IsVisible = upgrade || (Installer.Packaged && !Installer.Registered);
         Toggle.IsVisible = !InstallButton.IsVisible;
         HealthDot.Fill = Avalonia.Media.Brush.Parse("#FF5C5C");
         ConnectionTitle.Text = "Состояние неизвестно";
         var server = new Uri(saved.Server);
         Endpoint.Text = $"{server.Scheme.ToUpperInvariant()}   ·   {server.Host}:{server.Port}";
+        var selectedName=catalog.Nodes.FirstOrDefault(node=>node.Address==saved.Server)?.Name;
+        if(!string.IsNullOrWhiteSpace(selectedName)) Endpoint.Text = $"{selectedName}  ·  {Endpoint.Text}";
+        LocalProxy.Text="";
+        ConfigureTelegram.IsEnabled=false;
         Toggle.Content = saved.Enabled ? "Выключить VPN" : "Включить VPN";
         if (OperatingSystem.IsWindows() && !saved.Enabled && pacRevision != saved.Revision) {
             try { PacServer.Apply(saved,false); pacRevision=saved.Revision; } catch (UnauthorizedAccessException) { }
         }
         if (InstallButton.IsVisible) {
-            ConnectionTitle.Text = "Первый запуск";
-            State.Text = "Установите сетевую службу, чтобы включить маршрутизацию.";
+            ConnectionTitle.Text = upgrade ? "Обновление сетевой службы" : "Первый запуск";
+            State.Text = upgrade ? "Обнови сетевую службу, чтобы применить исправления. Windows запросит подтверждение." : "Установите сетевую службу, чтобы включить маршрутизацию.";
             return;
         }
         try {
@@ -98,16 +105,26 @@ public partial class MainWindow : Window
                 ConnectionTitle.Text = "Применение правил";
                 State.Text = "Служба загружает сохранённый профиль";
             } else {
-                HealthDot.Fill = Avalonia.Media.Brush.Parse(saved.Enabled ? "#46E39B" : "#FFC857");
+                HealthDot.Fill = Avalonia.Media.Brush.Parse(!saved.Enabled ? "#FFC857" : status.UpstreamHealthy == true ? "#46E39B" : "#FF5C5C");
                 var pacKey=$"{saved.Revision}/{status.PacPort}/{status.ProxyPort}";
                 if (OperatingSystem.IsWindows() && saved.Enabled && pacRevision!=pacKey) {
                     PacServer.Apply(saved,true,status.PacPort,status.ProxyPort); pacRevision=pacKey;
                 }
-                ConnectionTitle.Text = saved.Enabled ? "Маршрутизация через VPN" : "VPN выключен";
+                ConnectionTitle.Text = !saved.Enabled ? "VPN выключен" : status.UpstreamHealthy == true ? "VPN подключён"
+                    : status.UpstreamHealthy == false ? "Ошибка подключения к серверу" : "Работа сервера не подтверждена";
+                if(saved.Enabled) { localProxyPort=status.ProxyPort; LocalProxy.Text=$"SOCKS5 / HTTP · 127.0.0.1:{localProxyPort}"; ConfigureTelegram.IsEnabled=true; }
                 State.Text = status.Message;
             }
         } catch (IOException) { State.Text = "Служба недоступна · защита не подтверждена"; }
           catch (Exception) { State.Text = "Не удалось прочитать состояние службы"; }
+    }
+    private int localProxyPort;
+    private void OpenTelegramProxy(object? sender, RoutedEventArgs e) {
+        if(!ConfigureTelegram.IsEnabled) return;
+        try {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                $"tg://socks?server=127.0.0.1&port={localProxyPort}") { UseShellExecute=true })?.Dispose();
+        } catch (Exception) { Feedback.Text="Открой настройки прокси в Telegram и введи адрес SOCKS5 из панели подключения."; }
     }
     private async void PickApp(object? sender, RoutedEventArgs args) {
         try {
@@ -179,7 +196,7 @@ public partial class MainWindow : Window
                     }
                     await Task.Delay(350);
                 }
-                ZapDetails.Text="Ядро не подтвердило запуск. Проверь окно пресета Flowseal.";
+                ZapDetails.Text="Ядро не подтвердило запуск. Журнал Flowseal: "+Path.Combine(ZapretRelease.Root,"launch.log");
             } else {
                 await StopOwnedZapret();
                 ZapDetails.Text=ZapretRelease.ProcessState().Own ? "Ядро всё ещё активно." : "Ядро Tessera остановлено.";

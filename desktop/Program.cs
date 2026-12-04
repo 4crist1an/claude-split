@@ -33,6 +33,9 @@ internal static class Program
         } else if (args is ["--download-flowseal"]) {
             try { var result=ZapretRelease.Download().GetAwaiter().GetResult(); Console.WriteLine($"{result.Version}: {(result.Updated ? "updated" : "unchanged")}"); }
             catch(Exception e) { Console.Error.WriteLine(e.Message); Environment.ExitCode=1; }
+        } else if (args is ["--start-flowseal",var preset] && OperatingSystem.IsWindows()) {
+            try { ZapretRelease.StartElevated(preset).GetAwaiter().GetResult(); }
+            catch (Exception e) { Console.Error.WriteLine(e.Message); Environment.ExitCode=1; }
         } else if (args is ["--stop-flowseal",var root] && OperatingSystem.IsWindows()) {
             try { ZapretRelease.Stop(root); } catch(Exception) { Environment.ExitCode=1; }
         } else if (args is ["--check-pac",var inputPac,var outputPac]) {
@@ -42,6 +45,8 @@ internal static class Program
         } else if (args is ["--install-service", var profile]) {
             try { Installer.InstallService(profile).GetAwaiter().GetResult(); }
             catch (Exception e) { Console.Error.WriteLine(e.Message); Environment.ExitCode = 1; }
+        } else if (args is ["--upgrade-service"] && OperatingSystem.IsWindows()) {
+            try { Installer.UpgradeService(); } catch (Exception) { Environment.ExitCode=1; }
         } else if (args is ["--service"]) {
             var builder = Host.CreateApplicationBuilder();
             builder.Services.AddWindowsService(o => o.ServiceName = "TesseraRouting");
@@ -98,7 +103,7 @@ sealed class App : Application
                 try {
                     var status=System.Text.Json.JsonSerializer.Deserialize<EngineStatus>(File.ReadAllText(Engine.StatusFile));
                     bool fresh=status!=null&&DateTimeOffset.UtcNow-status.Time<TimeSpan.FromSeconds(12);
-                    tray.Icon=!fresh ? trayOffline : status!.Revision!=null && status.Message.StartsWith("Правила",StringComparison.Ordinal) ? trayReady : trayWait;
+                    tray.Icon=!fresh ? trayOffline : status!.Revision!=null && status.UpstreamHealthy==true ? trayReady : trayWait;
                 } catch(Exception) { tray.Icon=trayOffline; }
             };
             tray.Icon=trayOffline;

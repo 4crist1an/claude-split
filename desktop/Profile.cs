@@ -44,8 +44,14 @@ public sealed record Profile(bool Enabled, string Server, string[] Apps, string[
                 throw new FormatException("Выберите полный путь к .exe или пакету .app.");
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var blocked = Apps.Select(Path.GetFullPath).Distinct(comparer).ToArray();
+        var domains = Domains.Select(Domain).ToHashSet(StringComparer.Ordinal);
+        bool Covered(string domain) {
+            for (int dot=domain.IndexOf('.'); dot>=0; dot=domain.IndexOf('.',dot+1))
+                if (domains.Contains(domain[(dot+1)..])) return true;
+            return false;
+        }
         var result = this with {
-            Domains = Domains.Select(Domain).Distinct().ToArray(),
+            Domains = domains.Where(domain => !Covered(domain)).ToArray(),
             Apps = blocked,
             ListedApps = ListedApps?.Select(Path.GetFullPath).Concat(blocked).Distinct(comparer).ToArray()
         };

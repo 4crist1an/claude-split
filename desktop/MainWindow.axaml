@@ -130,7 +130,7 @@
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
           <TextBlock Name="ConnectionTitle" FontSize="21" FontWeight="SemiBold"/>
           <TextBlock Name="State" Classes="detail"/>
-          <TextBlock FontFamily="Consolas" Name="Endpoint" Classes="detail"/>
+          <TextBlock FontFamily="Consolas" Name="Endpoint" Classes="detail"/><TextBlock FontFamily="Consolas" Name="LocalProxy" Classes="detail"/>
         </StackPanel>
         <Button Name="InstallButton" Classes="primary" Grid.Column="2" Content="Установить службу" IsVisible="False" VerticalAlignment="Center" Click="InstallClick"/>
         <Button Name="Toggle" Grid.Column="2" Classes="primary" VerticalAlignment="Center" Click="ToggleClick"/>
@@ -188,7 +188,7 @@
       <Border Name="PageDomains" IsVisible="False"><Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="20,14,16,12">
         <StackPanel Spacing="6"><TextBlock Text="Сервисы через VPN" FontSize="21" FontWeight="SemiBold"/>
 <WrapPanel><CheckBox Name="ClaudeSites" Content="Claude" Margin="0,0,20,0"/><CheckBox Name="ChatSites" Content="ChatGPT" Margin="0,0,20,0"/><CheckBox Name="GeminiSites" Content="Gemini"/></WrapPanel></StackPanel>
-        <TextBlock Grid.Row="1" Classes="detail" Text="Свои домены · по одному на строку, включая поддомены."/>
+        <TextBlock Grid.Row="1" Classes="detail" Text="Укажи основной домен. Его поддомены применяются автоматически."/>
         <TextBox Grid.Row="2" Name="DomainBox" AcceptsReturn="True" TextWrapping="Wrap" Watermark="example.com"/>
 
 </Grid></Border>
@@ -243,7 +243,7 @@
       <Border Name="PageApps" IsVisible="False"><Grid Margin="20,14" RowDefinitions="Auto,*,Auto" RowSpacing="12">
  <StackPanel Spacing="6">
   <TextBlock Text="Приложения" FontSize="24" FontWeight="SemiBold"/>
-  <TextBlock Text="Добавь программы, для которых нужны отдельные настройки защиты." Classes="detail"/>
+  <TextBlock Text="Список приложений для защиты. Telegram подключается через встроенную настройку SOCKS5." Classes="detail"/>
  </StackPanel>
  <ListBox Grid.Row="1" Name="AppsList" MinHeight="44" SelectionChanged="AppSelectionChanged">
   <ListBox.ItemTemplate><DataTemplate>
@@ -254,7 +254,7 @@
   </DataTemplate></ListBox.ItemTemplate>
  </ListBox>
  <WrapPanel Grid.Row="2">
-  <Button Content="Добавить EXE…" Click="PickApp" Margin="0,0,8,0"/>
+  <Button Name="ConfigureTelegram" Content="Прокси в Telegram" Click="OpenTelegramProxy" Margin="0,0,8,0"/><Button Content="Добавить EXE…" Click="PickApp" Margin="0,0,8,0"/>
   <Button Name="RemoveButton" Content="Убрать из списка" IsEnabled="False" Click="RemoveApp"/>
  </WrapPanel>
 </Grid></Border>

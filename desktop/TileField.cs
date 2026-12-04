@@ -23,6 +23,7 @@ public sealed class TileField : Control
     private bool pointerInside, positioned;
     private TimeSpan previous, nextPaint;
     private double tiltAmount;
+    private double rayPhase;
     private Color accent=Color.Parse("#F06B9B");
     private Size tileBounds;
     private (Point Center, Rect Bounds)[] tiles=[];
@@ -30,6 +31,8 @@ public sealed class TileField : Control
     private const int LightSteps = 24;
     private const int ReflectionAngles = 12;
     private IBrush lamp = Brushes.Transparent;
+    private RayLayer[] rays = [];
+    private sealed record RayLayer(double Angle, StreamGeometry Shape, IBrush Brush);
     private Pen[] ambientEdges = [];
     private Pen[] highlights = [];
     private Pen[] cornerGlow = [];
@@ -67,6 +70,7 @@ public sealed class TileField : Control
                 new(Alpha(accent,0),1)
             }
         };
+        rays = CreateRays(accent,warm);
         ambientEdges = new Pen[LightSteps+1];
         highlights = new Pen[LightSteps+1];
         cornerGlow = new Pen[LightSteps+1];
@@ -76,10 +80,10 @@ public sealed class TileField : Control
         for (int level=0; level<=LightSteps; level++) {
             double strength=level/(double)LightSteps;
             ambientEdges[level]=new Pen(new SolidColorBrush(Blend(rim,accent,.31*strength)),1);
-            highlights[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(146*strength))),1.2, lineCap:PenLineCap.Round);
-            cornerGlow[level]=new Pen(new SolidColorBrush(Alpha(accent,(byte)(62*strength))),3.6,
+            highlights[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(206*strength))),1.4, lineCap:PenLineCap.Round);
+            cornerGlow[level]=new Pen(new SolidColorBrush(Alpha(accent,(byte)(88*strength))),3.8,
                 lineCap:PenLineCap.Round);
-            cornerRim[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(176*strength))),1.2,
+            cornerRim[level]=new Pen(new SolidColorBrush(Alpha(warm,(byte)(222*strength))),1.35,
                 lineCap:PenLineCap.Round);
             for (int angle=0; angle<ReflectionAngles; angle++) {
                 double radians=angle*2*Math.PI/ReflectionAngles;
@@ -98,6 +102,41 @@ public sealed class TileField : Control
         InvalidateVisual();
     }
 
+    private static RayLayer[] CreateRays(Color color,Color warm)
+    {
+        (double Angle,double Length,double Spread,double Intensity)[] beams = [
+            (-.52,610,47,1),(-.74,480,26,.61),(2.58,505,42,.78),
+            (.67,390,34,.59),(-2.01,335,28,.46)
+        ];
+        (double Width,double Opacity)[] layers = [(1,.09),(.83,.12),(.66,.14),(.49,.17),(.33,.19),(.19,.20)];
+        var result=new List<RayLayer>();
+        foreach(var (angle,length,spread,intensity) in beams)
+            foreach(var (width,opacity) in layers) {
+                double far=spread*width;
+                var shape=new StreamGeometry();
+                using(var path=shape.Open()) {
+                    path.BeginFigure(new Point(0,-2),true);
+                    path.LineTo(new Point(length,-far));
+                    path.LineTo(new Point(length,far));
+                    path.LineTo(new Point(0,2));
+                    path.EndFigure(true);
+                }
+                double alpha=opacity*intensity;
+                var brush=new LinearGradientBrush {
+                    StartPoint=new RelativePoint(0,.5,RelativeUnit.Relative),
+                    EndPoint=new RelativePoint(1,.5,RelativeUnit.Relative),
+                    GradientStops=new GradientStops {
+                        new(Alpha(warm,(byte)(82*alpha)),0),
+                        new(Alpha(color,(byte)(139*alpha)),.17),
+                        new(Alpha(color,(byte)(64*alpha)),.58),
+                        new(Alpha(color,(byte)(15*alpha)),.86),
+                        new(Alpha(color,0),1)
+                    }
+                };
+                result.Add(new RayLayer(angle,shape,brush));
+            }
+        return result.ToArray();
+    }
     public void SetAnimation(bool value) {
         moving=value;
         previous=default;
@@ -118,7 +157,8 @@ public sealed class TileField : Control
         if(now<nextPaint) { Schedule(); return; }
         var elapsed=previous==default?.03:Math.Clamp((now-previous).TotalSeconds,.01,.065);
         previous=now;
-        nextPaint=now+TimeSpan.FromMilliseconds(23);
+        nextPaint=now+TimeSpan.FromMilliseconds(34);
+        rayPhase += elapsed * .9;
         var target=pointerInside?pointer:new Point(Bounds.Width*.58,Bounds.Height*.44);
         var targetTilt=pointerInside?1.0:0.0;
         var easing=1-Math.Exp(-elapsed*15);
@@ -129,9 +169,9 @@ public sealed class TileField : Control
         if(remaining.Length<.55 && Math.Abs(targetTilt-tiltAmount)<.008) {
             light=target;
             tiltAmount=targetTilt;
-            previous=default;
-            nextPaint=default;
             InvalidateVisual();
+            if(pointerInside) Schedule();
+            else { previous=default; nextPaint=default; }
             return;
         }
         InvalidateVisual();
@@ -243,7 +283,7 @@ public sealed class TileField : Control
     private static int ReflectionLevel(double distance)
     {
         double remaining=Math.Max(0,1-distance/LightRadius);
-        return (int)Math.Round(LightSteps*remaining*remaining*remaining);
+        return (int)Math.Round(LightSteps*remaining*remaining*(.78+.22*remaining));
     }
 
     private static Point Lerp(Point a,Point b,double weight) =>
@@ -256,6 +296,7 @@ public sealed class TileField : Control
         var point=moving&&positioned?light:new Point(size.Width*.58,size.Height*.44);
         context.FillRectangle(Background,new Rect(size));
         using var clip=context.PushClip(new Rect(size));
+        DrawRays(context,point);
         context.DrawEllipse(lamp,null,point,LightRadius,LightRadius);
         foreach(var (center,tile) in tiles) {
             var direction=new Vector(point.X-center.X,point.Y-center.Y);
@@ -267,8 +308,39 @@ public sealed class TileField : Control
                 DrawLitTile(context,tile,direction,moving ? tiltAmount*intensity : 0);
             else context.DrawRectangle(Face,Edge,tile,13,13);
         }
+        DrawFrontRays(context,point,size);
     }
 
+    private void DrawRays(DrawingContext context,Point point)
+    {
+        foreach(var ray in rays) {
+            double sway=moving ? Math.Sin(rayPhase + ray.Angle * 3) * .077 : 0;
+            using var beam=context.PushTransform(Matrix.CreateRotation(ray.Angle+sway)*Matrix.CreateTranslation(point.X,point.Y));
+            context.DrawGeometry(ray.Brush,null,ray.Shape);
+        }
+    }
+
+    private void DrawFrontRays(DrawingContext context,Point point,Size size)
+    {
+        // The glow shines across nearby faces. The plate covering the lamp stays dark.
+        var covered=tiles.FirstOrDefault(tile=>tile.Bounds.Inflate(4).Contains(point)).Bounds;
+        var mask=new StreamGeometry();
+        using(var geometry=mask.Open()) {
+            geometry.SetFillRule(FillRule.EvenOdd);
+            void Rectangle(Rect r) {
+                geometry.BeginFigure(r.TopLeft,true);
+                geometry.LineTo(r.TopRight);
+                geometry.LineTo(r.BottomRight);
+                geometry.LineTo(r.BottomLeft);
+                geometry.EndFigure(true);
+            }
+            Rectangle(new Rect(size));
+            if(covered.Width>0) Rectangle(covered.Inflate(7));
+        }
+        using var clip=context.PushGeometryClip(mask);
+        using var haze=context.PushOpacity(.31);
+        DrawRays(context,point);
+    }
     private static Color Alpha(Color color,byte alpha) => Color.FromArgb(alpha,color.R,color.G,color.B);
 
     private static Color Blend(Color a,Color b,double amount) => Color.FromRgb(
